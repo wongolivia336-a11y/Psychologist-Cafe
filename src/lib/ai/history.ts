@@ -15,10 +15,7 @@ export function signReply(guest: Guest, text: string) {
 export function history(guest: Guest, input: TurnInput) {
   const turns = recentTurns(input.messages, ({ receipt, content }) =>
     Boolean(receipt && signReply(guest, content) === receipt));
-  // Rebuild the opening from the menu, never from a browser-supplied assistant message.
   return [
-    { role: "user" as const, content: "我刚刚坐下。" },
-    { role: "assistant" as const, content: guest.openings[input.topic] },
     ...turns,
     { role: "user" as const, content: currentMessage(input) },
   ];

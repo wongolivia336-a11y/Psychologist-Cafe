@@ -53,13 +53,13 @@ function createAppearance() {
     const shift = (p.brightness - 100) / 100;
     const tone = (light: number, night: number, saturation = 0.025) =>
       oklchHex((dark ? night : light) + shift * 0.22, saturation * p.chroma / 100, hue);
-    const ink = dark ? "#f6f0e3" : "#28251f";
+    const ink = dark ? "#f1f2ea" : "#262924";
     return {
-      "--ink": tone(0.977, 0.215), "--raised": tone(0.952, 0.26, 0.038),
-      "--paper": ink, "--muted": high ? ink : dark ? "#cfc5b6" : "#686156",
-      "--accent": dark ? "#f19872" : "#a64220",
-      "--line": high ? ink : dark ? "#f2dfbf40" : "#46351c36",
-      "--shadow": dark ? "#00000055" : "#50321014",
+      "--ink": tone(0.985, 0.218, 0.009), "--raised": tone(0.956, 0.263, 0.014),
+      "--paper": ink, "--muted": high ? ink : dark ? "#cfc5b6" : "#6a6d64",
+      "--accent": dark ? "#f19872" : "#99512f",
+      "--line": high ? ink : dark ? "#f2dfbf40" : "#292f261f",
+      "--shadow": dark ? "#00000055" : "#2827190e",
     };
   }
   function applyAppearance(p: AppearancePreferences) {

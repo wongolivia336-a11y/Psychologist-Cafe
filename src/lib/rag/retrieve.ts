@@ -77,6 +77,8 @@ export type RetrieveOptions = {
   candidates?: number;
   /** 是否做跨语言查询扩展。默认开；评测脚本关掉它来量化扩展的贡献。 */
   expand?: boolean;
+  originalOnly?: boolean;
+  lexicalOnly?: boolean;
 };
 
 export async function retrieve(
@@ -88,12 +90,14 @@ export async function retrieve(
   const candidates = opts.candidates ?? 24;
 
   const allow = opts.philosophers?.length ? new Set(opts.philosophers) : null;
-  const filter = allow ? (c: IndexedChunk) => allow.has(c.philosopher) : undefined;
+  const filter = (chunk: IndexedChunk) => (!allow || allow.has(chunk.philosopher))
+    && (!opts.originalOnly || chunk.meta.license === "public-domain");
+  const pool = index.chunks.filter(filter);
 
   // 跨语言扩展：中文提问对德文原著是零词面命中，先把查询扩到语料的语言。
   // 只影响 BM25；向量本身是多语言的，用原查询即可。
   const langs = [
-    ...new Set((filter ? index.chunks.filter(filter) : index.chunks).map((c) => c.meta.lang)),
+    ...new Set(pool.map((c) => c.meta.lang)),
   ];
   const expanded = opts.expand === false ? query : expandQuery(query, langs);
 
@@ -104,10 +108,9 @@ export async function retrieve(
   ];
 
   // 第二路：向量（可选）
-  if (embeddingsEnabled() && index.embedModel === EMBED_MODEL) {
+  if (!opts.lexicalOnly && embeddingsEnabled() && index.embedModel === EMBED_MODEL) {
     const qvec = await embedQuery(query, opts.signal);
     if (qvec) {
-      const pool = filter ? index.chunks.filter(filter) : index.chunks;
       const scored = pool
         .filter((c) => c.vec?.length === qvec.length)
         .map((c) => ({ chunk: c, score: cosine(qvec, c.vec!) }))

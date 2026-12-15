@@ -2,8 +2,7 @@ import { z } from "zod";
 import { NOTE_LENGTH } from "../notes";
 
 export const requestSchema = z.object({
-  personaId: z.string().min(1).max(40),
-  topic: z.number().int().min(0).max(2).default(0),
+  personaId: z.string().min(1).max(40).default("all"),
   messages: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().trim().min(1).max(3000),

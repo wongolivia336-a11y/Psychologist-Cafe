@@ -40,7 +40,8 @@ describe("agent replay", () => {
     await readEvents(response.body!, event => frames.push(event));
     const sources = frames.find(event => event.event === "sources")?.data ?? [];
     expect(sources.length).toBeGreaterThan(0);
-    expect(sources.every(s => s.id.startsWith(id + "-") && s.excerpt && s.license === license)).toBe(true);
+    expect(sources.every(s => s.id.startsWith(id + "-") && s.excerpt)).toBe(true);
+    expect(sources.some(s => s.license === license)).toBe(true);
     expect(frames[0]).toMatchObject({ event: "text" });
     expect(frames.at(-1)).toMatchObject({ event: "done", data: { mode: "local" } });
     if (license === "original-summary") expect(sources.filter(s => s.used)).toHaveLength(1);

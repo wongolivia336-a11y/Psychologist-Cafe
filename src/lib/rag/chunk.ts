@@ -81,6 +81,8 @@ export function chunkCard(raw: string, fileId: string): Chunk[] {
       rest = rest.replace(tagLine[0], "");
     }
 
+    const prompt = rest.match(/^ask:[ \t]*(.+)$/m);
+    if (prompt) rest = rest.replace(prompt[0], "");
     const text = rest.trim();
     if (!text) return;
 
@@ -90,6 +92,7 @@ export function chunkCard(raw: string, fileId: string): Chunk[] {
       section,
       text,
       tags,
+      question: prompt?.[1].trim(),
       meta: { ...meta, license: fm.license ?? "original-summary" },
     });
   });

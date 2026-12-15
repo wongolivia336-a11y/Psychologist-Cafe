@@ -69,6 +69,11 @@ export default function ArtDirectionControl() {
         <input aria-label="调整色彩浓度" type="range" min="0" max="100" value={preferences.chroma} onChange={e => change({ chroma: Number(e.target.value) })} /></label>
       {choices("contrast", "文字对比", [["normal", "标准"], ["high", "增强"]])}
       {choices("motion", "动态效果", [["system", "跟随系统"], ["reduced", "减少"], ["full", "完整"]])}
+      <details className="privacy">
+        <summary>关于数据与隐私</summary>
+        <p>对话和草稿暂存在当前标签页，点「新对话」清除。手记留在本机，可随时删除。</p>
+        <p>发送时，服务器会收到消息、近期上下文和你带上的手记。选取照片后会将缩小的图片发给服务器。可选的 Claude 和 Voyage 分别用于回答和检索。</p>
+      </details>
       <button type="button" className="appearance-reset" onClick={() => change(DEFAULT_APPEARANCE, true)}>恢复默认</button>
     </div>
   </div>;

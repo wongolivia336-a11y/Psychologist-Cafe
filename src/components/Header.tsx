@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import type { Note } from "@/lib/notes";
 import { useEffect, useRef, useState } from "react";
 import { Mark, Icon } from "./Icon";
 import ArtDirectionControl from "./ArtDirectionControl";
@@ -50,27 +50,29 @@ function Rain() {
   return <button className="rain" onClick={toggle} aria-label={failed ? "音频不可用" : "窗外雨声"}
     title={playing ? "关掉雨声" : "听听雨声"} disabled={failed} aria-pressed={playing}>
     <span aria-hidden="true"><i/><i/><i/><i/><i/></span>
-    <span className="nav-label">{failed ? "音频不可用" : "雨声"}</span>
   </button>;
 }
 
-export default function Header() {
-  const pathname = usePathname();
+export default function Header({ browse, start, onNote }: {
+  browse: () => void;
+  start?: () => void;
+  onNote: (note: Note) => void;
+}) {
   const [notes, open] = useState(false);
   return <header className="site-header">
-    <div className="wrap nav-inner">
-      <Link href="/" className="wordmark" aria-label="在场 · 回到咖啡馆">
-        <Mark /><strong>在场</strong><i>Philosopher’s Café</i>
+    <div className="nav-inner">
+      <Link href="/" className="wordmark" aria-label="在场 · 首页" onClick={start}>
+        <Mark /><strong>在场</strong>
       </Link>
       <nav aria-label="主导航">
-        {pathname !== "/" && <Link className="return" href="/"><Icon name="back" size={16}/>{pathname === "/notice" ? "返回" : "离席"}</Link>}
-        <button onClick={() => open(true)} aria-label="我的手记"><Icon name="notes"/><span className="nav-label">我的手记</span></button>
-        <Link className="about" href="/notice" aria-current={pathname === "/notice" ? "page" : undefined}>关于在场</Link>
+        {start && <button className="new" onClick={start} aria-label="新对话"><Icon name="pen"/><span>新对话</span></button>}
+        <button onClick={browse}><Icon name="book" size={19}/>知识库</button>
+        <button onClick={() => open(true)} aria-label="我的手记"><Icon name="pin"/><span>手记</span></button>
         <span className="nav-split" />
         <Rain />
         <ArtDirectionControl/>
       </nav>
     </div>
-    {notes && <Notebook onClose={() => open(false)}/>}
+    {notes && <Notebook onClose={() => open(false)} onPick={onNote}/>}
   </header>;
 }

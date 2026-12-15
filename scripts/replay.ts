@@ -40,11 +40,11 @@ async function replay(test: Scenario) {
 
   assert.equal(mode, test.mode === "reply" ? (live ? "live" : "local") : test.mode);
   assert(text.trim());
-  assert(sources.every(s => s.id.startsWith(guest.id + "-")));
+  assert(sources.every(s => guest.corpus.some(id => s.id.startsWith(id + "-"))));
   if (test.mode !== "reply") assert.equal(sources.length, 0);
   if (test.mode !== "crisis") assert.deepEqual(findBanned(text), []);
   if (test.section) assert.equal(sources[0]?.section, test.section);
-  if (test.shelf) assert.equal(sources[0]?.license, test.shelf);
+  if (test.shelf) assert(sources.some(source => source.license === test.shelf));
 
   return {
     guest: guest.id, mode, firstTextMs: Math.round(first), totalMs: Math.round(performance.now() - start),

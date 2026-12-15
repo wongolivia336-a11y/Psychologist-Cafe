@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { guestById, type GuestId } from "@/lib/guests";
 import { loadNotebook, updateNotebook, watchNotebook, NOTE_LENGTH, NOTE_LIMIT, type Note } from "@/lib/notes";
@@ -19,7 +18,7 @@ export function useNotebook() {
 }
 
 type Editor = { guest: GuestId; text: string; id?: string };
-export function Notebook({ onClose, draft }: { onClose: () => void; draft?: Editor }) {
+export function Notebook({ onClose, draft, onPick }: { onClose: () => void; draft?: Editor; onPick?: (note: Note) => void }) {
   const { notes, recall, available } = useNotebook();
   const [editing, edit] = useState(draft);
   const [deleting, remove] = useState("");
@@ -50,8 +49,8 @@ export function Notebook({ onClose, draft }: { onClose: () => void; draft?: Edit
   }
 
   return <Dialog sheet title={editing ? "写入手记" : "我的手记"} onClose={onClose}>
-    <p className="hint">仅保存在这台设备的浏览器里。开启回忆后，每次发言会带上同桌最相关的至多两条手记。</p>
-    <label className="switch-row">允许同桌回忆
+    <p className="hint">保存在此浏览器中。开启回忆后，发送前可查看或移除相关手记。</p>
+    <label className="switch-row">回忆相关手记
       <input type="checkbox" checked={recall} disabled={!available} onChange={() => change({ recall: !recall })} />
     </label>
     {(!available || error) && <p role="alert">{error || "此浏览器暂时无法读取手记。"}</p>}
@@ -72,14 +71,14 @@ export function Notebook({ onClose, draft }: { onClose: () => void; draft?: Edit
           <button onClick={() => remove("")}>取消</button>
           <button className="danger" onClick={() => change({ notes: notes.filter(n => n.id !== note.id) })}>确认删除</button>
         </> : <>
-          <Link className="small-link" href={`/table/${note.guest}?note=${encodeURIComponent(note.id)}`} onClick={onClose}>从这里聊 <Icon name="arrow" size={15}/></Link>
+          {onPick && <button className="small-link" onClick={() => { onClose(); onPick(note); }}>接着聊 <Icon name="arrow" size={15}/></button>}
           <button aria-label="编辑手记" className="icon" onClick={() => edit(note)}><Icon name="pen"/></button>
           <button aria-label="删除手记" className="icon" onClick={() => remove(note.id)}><Icon name="trash"/></button>
         </>}
       </div>
     </article>) : <div className="empty">
       <Icon name="book" size={38}/><h3>这里还没有手记</h3>
-      <p className="hint">入座后，点一句话旁的书签，就能把它留下。</p>
+      <p className="hint">点对话旁的书签，把想留下的句子存到这里。</p>
     </div>}
   </Dialog>;
 }

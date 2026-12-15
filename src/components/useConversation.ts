@@ -1,34 +1,76 @@
 import { useEffect, useRef, useState } from "react";
-import type { Guest } from "@/lib/guests";
+import { guestById, type Guest, type GuestId } from "@/lib/guests";
 import type { ChatMessage, Source, StreamEvent, TurnInput } from "@/lib/ai/contract";
 import { ask } from "@/lib/ai/client";
 
 type Mode = Extract<StreamEvent, { event: "done" }>["data"]["mode"];
-export type Line = ChatMessage & { sources?: Source[]; mode?: Mode; recalled?: number };
+export type Line = ChatMessage & { view: GuestId; sources?: Source[]; mode?: Mode; recalled?: number };
 
-export function useConversation(guest: Guest, topic: number) {
+export function useConversation(initialView: Guest) {
+  const key = "cafe:session:" + initialView.id;
+  const [guest, select] = useState(initialView);
+  const [ready, setReady] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, write] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    try {
+      const data = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      if (data) {
+        select(guestById(data.view) ?? initialView);
+        if (typeof data.draft === "string") write(data.draft);
+        if (Array.isArray(data.lines) && data.lines.every((line: Line) =>
+          typeof line?.content === "string" && guestById(line.view) &&
+          (line.role === "assistant" || line.role === "user") &&
+          (!line.sources || Array.isArray(line.sources)))) setLines(data.lines);
+      }
+    } catch { /* The composer also works with storage disabled. */ }
+    setReady(true);
+    return () => controller.current?.abort();
+  }, [key, initialView]);
+
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      // During a stream restore the pending question, never a partial answer.
+      const pending = busy && lines.at(-1)?.role === "assistant" && !lines.at(-1)?.mode;
+      const complete = pending ? lines.slice(0, -2) : lines;
+      const saved = complete.slice(-30).filter((line, i, items) =>
+        line.mode !== "crisis" && items[i + 1]?.mode !== "crisis");
+      const input = pending ? lines.at(-2)?.content : draft;
+      if (!saved.length && !input && guest.id === initialView.id) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, JSON.stringify({ view: guest.id, lines: saved, draft: input }));
+    } catch { /* Storage unavailable or full. */ }
+  }, [ready, key, guest, initialView, busy, lines, draft]);
+
+  function reset() {
+    if (controller.current) return;
+    setLines([]);
+    setError("");
+    select(initialView);
+    write("");
+  }
 
   async function send(text: string, context: Pick<TurnInput, "memory" | "dish" | "notes">) {
     if (!text.trim() || controller.current) return;
     const request = new AbortController();
     controller.current = request;
-    const user: Line = { role: "user", content: text.trim() };
-    const prior = lines.map(({ role, content, receipt }) => ({ role, content, receipt }));
-    let answer: Line = { role: "assistant", content: "" };
+    const user: Line = { role: "user", content: text.trim(), view: guest.id };
+    let start = lines.length;
+    while (start > 0 && lines[start - 1].view === guest.id && lines[start - 1].mode !== "crisis") start--;
+    const prior = lines.slice(start)
+      .map(({ role, content, receipt }) => ({ role, content, receipt }));
+    let answer: Line = { role: "assistant", content: "", view: guest.id };
     setBusy(true);
     setError("");
     write("");
     setLines([...lines, user, answer]);
     try {
       await ask({
-        personaId: guest.id, topic, ...context,
+        personaId: guest.id, ...context,
         messages: [...prior.slice(-30), user],
       }, request.signal, frame => {
         if (request.signal.aborted) return;
@@ -61,5 +103,5 @@ export function useConversation(guest: Guest, topic: number) {
     return true;
   }
 
-  return { lines, busy, send, stop: () => controller.current?.abort(), draft, write, error };
+  return { guest, select, reset, lines, busy, send, stop: () => controller.current?.abort(), draft, write, error };
 }

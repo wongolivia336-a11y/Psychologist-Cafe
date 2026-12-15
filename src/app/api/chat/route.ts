@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { requestSchema } from "@/lib/ai/contract";
 import { runTurn, routeTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
-import { checkLimit, clientIp, limitResponse } from "@/lib/ratelimit";
+import { checkLimit, clientIp } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,14 +13,12 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return Response.json({ error: "请检查这次发言的内容。" }, { status: 400 });
   const input = parsed.data;
   const persona = getPersona(input.personaId);
-  if (!persona) return Response.json({ error: "没有找到这张桌子。" }, { status: 404 });
-  const guest = persona;
+  if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
   const route = routeTurn(input);
-  if (route !== "crisis" && route !== "quiet") {
-    const limit = await checkLimit("chat", clientIp(req.headers));
-    if (!limit.ok) return limitResponse(limit);
-  }
+  const paid = process.env.ANTHROPIC_API_KEY || process.env.VOYAGE_API_KEY;
+  const localOnly = Boolean(paid && route !== "crisis" && route !== "quiet"
+    && !(await checkLimit("chat", clientIp(req.headers))).ok);
 
   const cancel = new AbortController();
   const signal = AbortSignal.any([req.signal, cancel.signal]);
@@ -31,7 +29,7 @@ export async function POST(req: NextRequest) {
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
       try {
-        await runTurn(guest, input, signal, ({ event, data }) => send(event, data), route);
+        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { route, localOnly });
       } catch (error) {
         if (!signal.aborted) {
           console.error("[chat]", error instanceof Error ? error.name : "failed");

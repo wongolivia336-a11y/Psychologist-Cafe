@@ -17,7 +17,10 @@ export function routeTurn(input: TurnInput) {
   return risk === "soft" ? "gentle" : "discuss";
 }
 
-export async function runTurn(persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit, route = routeTurn(input)) {
+export async function runTurn(
+  persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit,
+  { route = routeTurn(input), localOnly = false }: { route?: ReturnType<typeof routeTurn>; localOnly?: boolean } = {},
+) {
   signal.throwIfAborted();
   if (route === "crisis" || route === "quiet") {
     emit({ event: "text", data: { text: route === "crisis" ? crisisMessage() : "（我们安静地坐了一会儿。）" } });
@@ -26,7 +29,7 @@ export async function runTurn(persona: Persona, input: TurnInput, signal: AbortS
   }
 
   const soft = route === "gentle";
-  const sources = soft ? [] : await readForTurn(persona, input, signal);
+  const sources = await readForTurn(persona, input, signal, localOnly);
   signal.throwIfAborted();
   let filter = new StreamingFilter();
   let sent = "";
@@ -38,7 +41,7 @@ export async function runTurn(persona: Persona, input: TurnInput, signal: AbortS
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (!localOnly && process.env.ANTHROPIC_API_KEY) {
     try {
       refs = await compose(persona, input, sources, soft, signal, delta => publish(filter.push(delta)));
       mode = "live";

@@ -28,7 +28,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
 // Render the same artwork for preview and download. No text leaves the browser.
 async function print(guest: Guest, text: string, when: Date) {
   const art = new Image();
-  art.src = "/assets/portraits.webp";
+  art.src = guest.id === "all" ? "/assets/walk.webp" : "/assets/portraits.webp";
   await Promise.all([art.decode(), document.fonts.load(song, text), document.fonts.ready]);
   const page = document.createElement("canvas");
   const ctx = page.getContext("2d")!;
@@ -44,7 +44,8 @@ async function print(guest: Guest, text: string, when: Date) {
   ctx.globalCompositeOperation = "multiply";
   const n = Number(guest.number) - 1;
   const side = art.naturalWidth / 2;
-  ctx.drawImage(art, (n % 2) * side, Math.floor(n / 2) * side, side, side, 218, 171, 264, 264);
+  if (guest.id === "all") ctx.drawImage(art, 0, 164, width, width / 3);
+  else ctx.drawImage(art, (n % 2) * side, Math.floor(n / 2) * side, side, side, 218, 171, 264, 264);
   ctx.globalCompositeOperation = "source-over";
 
   function label(value: string, y: number, font: string, color = ink, x = 350) {
@@ -64,13 +65,13 @@ async function print(guest: Guest, text: string, when: Date) {
   }
   label("在 场", 63, song);
   label("Philosopher’s Café", 108, 'italic 500 37px "Cormorant Garamond", Georgia, serif');
-  label("Nº " + guest.number, 210, "italic 30px Georgia", accent, 107);
+  if (guest.id !== "all") label("Nº " + guest.number, 210, "italic 30px Georgia", accent, 107);
   label(guest.name, 489, song);
   label(guest.latin, 532, 'italic 500 34px "Cormorant Garamond", Georgia, serif');
   label("“", 630, "76px Georgia", accent);
   lines.forEach((line, i) => label(line, 655 + i * 53, song));
   label(when.toLocaleDateString("sv-SE") + "    " + when.toTimeString().slice(0, 5), height - 76, "24px monospace");
-  label("桌 边 谈 话   /   AI 演 绎", height - 36, "19px sans-serif", accent);
+  label("在 场   /   谈 话 摘 录", height - 36, "19px sans-serif", accent);
   return page.toDataURL("image/png");
 }
 

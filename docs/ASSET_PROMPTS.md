@@ -1,6 +1,20 @@
-# 咖啡馆版画
+# 在场插图
 
-内置 imagegen 生成两张独立版画，编码为 WebP，质量 90。首屏采用正片叠底。人物使用同一版画的四个象限，桌号与位置顺序一一对应。
+内置 imagegen 生成横幅，再以横幅为输入重新构图手机插画。项目通过 picture 选择对应的 WebP。
+
+## [桌面山径](../public/assets/walk.webp)
+
+Use case: stylized-concept. Generate a very wide panoramic 3:1 fine art landscape for the lower edge of an extremely minimal literary site. Produce only a single beautiful uninterrupted image without any typography, website, interface, border, or lettering.
+An expansive, calm central Italian landscape seen from afar, a small solitary figure in a warm near-black coat walking on a softly lit, curved narrow chalk footpath across the crest of a windswept ochre-green meadow, left of center (x=38%, y=72%). The figure is a dark, clear tiny silhouette, just 6 percent of the image height, naturally walking toward the right. Farther right (x=76%) a single tall slender dark cypress on a grassy hill, elegantly upright. Luminous misty layers of blue-grey and silver-sage hills rolling away into the light between them, suggestive of Tuscany at dawn. Airy warm ivory sky, gradually dissolves to pure warm off-white toward top. At the horizon a trace of pale buttery peach glow, no clouds or sun disk. Grass with flecks of straw and little wildflowers, rich deep olive foreground shadows at bottom edge, lighter distant slopes. Asymmetrical, immense spaciousness. No houses or power lines.
+The image has a nostalgic, almost photographic sense of space and light with the painterly softness and textured pigments of a fine dry pastel landscape, gentle soft focus and rich fine analog film grain. Quiet, highly refined and subtle, moody like a European art film. Low contrast haze in distance with clearly readable silhouettes and rich muted color up close. Avoid glossy digital illustration, HDR, vector, or cartoon. Hills and path run edge to edge and all the way to the bottom edge. The TOP THIRD is completely open, pale and empty. Compose wide, generous margins on both sides.
+
+## [手机山径](../public/assets/walk-mobile.webp)
+
+Use case: precise-object-edit. Recompose this landscape painting into a square 1:1 painting for a phone screen. Keep the very same grainy fine-art pastel style, nuanced muted colors, creamy sky and atmosphere. A tiny solitary silhouette walks towards a cypress tree on a pale winding path across the olive and golden grass. Keep all major elements, change the framing. The solitary dark-coated walker should be on the left at 28 percent across, feet at 76 percent down, 10 percent of total picture height. The single slim dark cypress should be on the right at 80 percent across, top at 38 percent down and base 67 percent down. Soft luminous hazy pale blue grey hills fill the middle distance, a meandering light path luminous at the bottom left. Almost white empty warm ivory sky fills the top THIRD; top edge should be lost in soft white. Ground edge to edge. Beautiful calm vertical composition of a book cover, no text, no title, no watermark, no borders.
+
+## 旧版窗景与人物
+
+内置 imagegen 生成两张独立版画，编码为 WebP，质量 90。原首页的窗景已停用。个人视角的小票仍按序使用版画的四个象限。
 
 ## [窗景](../public/assets/window.webp)
 

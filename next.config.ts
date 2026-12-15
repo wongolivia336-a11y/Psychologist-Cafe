@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   // 两种 key 写法都留着：App Router 的 trace key 是 "/api/chat/route"，
   // 通配写法在不同 Next 版本上覆盖范围不一致。
   outputFileTracingIncludes: {
+    "/api/library/route": ["./data/index.json"],
     "/api/chat/route": ["./data/index.json"],
     "/api/**": ["./data/index.json"],
   },

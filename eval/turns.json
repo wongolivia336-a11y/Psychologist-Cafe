@@ -1,4 +1,7 @@
 [
+  { "guest": "all", "input": "什么是意向性？", "section": "意向性", "shelf": "public-domain", "mode": "reply" },
+  { "guest": "all", "input": "为什么连休息都让我有负罪感？", "section": "享受的命令", "mode": "reply" },
+  { "guest": "all", "input": "我不想活得太累", "mode": "reply" },
   { "guest": "husserl", "input": "我注意到窗外的光变了。什么是注意？", "shelf": "public-domain", "mode": "reply" },
   { "guest": "lacan", "input": "镜子里的我是谁？", "section": "镜像阶段", "mode": "reply" },
   { "guest": "zizek", "input": "为什么连好好享受都成了任务？", "section": "享受的命令", "mode": "reply" },

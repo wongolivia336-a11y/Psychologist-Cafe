@@ -36,7 +36,7 @@ const ZH_TO_DE: LangMap = {
   体验: ["Erlebnis", "Erlebnisse", "erleben"],
   经验: ["Erfahrung", "Erlebnis", "empirisch"],
   意向: ["Intention", "intentional", "Intentionalität"],
-  关于: ["Intention", "gerichtet", "Gegenstand"],
+  关于性: ["Intention", "gerichtet", "Gegenstand"],
   注意: ["Aufmerksamkeit", "Interesse"],
 
   // 对象
@@ -50,7 +50,7 @@ const ZH_TO_DE: LangMap = {
   应该: ["Urteil", "Urtheil", "Norm", "normativ"],
   不该: ["Urteil", "Urtheil", "Norm", "normativ"],
   对错: ["Wahrheit", "Richtigkeit", "falsch"],
-  真: ["Wahrheit", "wahr", "Evidenz"],
+  真理: ["Wahrheit", "wahr", "Evidenz"],
   确定: ["Evidenz", "evident", "Gewißheit", "apodictisch"],
   明见: ["Evidenz", "evident", "Einsicht"],
   直观: ["Anschauung", "anschaulich", "Intuition"],

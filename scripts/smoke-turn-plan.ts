@@ -18,7 +18,7 @@ assert.deepEqual(plan.sourceRefs, ["1"]);
 assert.match(renderTurnPlan(plan), /桌面上的线条/);
 
 const silence = routeTurn({
-  personaId: "lacan", topic: 0, notes: [],
+  personaId: "lacan", notes: [],
   messages: [{ role: "user", content: "先不用回答，安静一会儿" }],
 });
 assert.equal(silence, "quiet");

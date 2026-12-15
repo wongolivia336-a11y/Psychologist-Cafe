@@ -20,6 +20,7 @@ export type Chunk = {
   section: string;
   text: string;
   tags: string[];
+  question?: string;
   meta: ChunkMeta;
 };
 
@@ -48,5 +49,5 @@ export type CorpusIndex = {
 export type Retrieved = Chunk & {
   score: number;
   /** 命中来源，便于调试与前端出处标注 */
-  via: ("bm25" | "vector")[];
+  via: ("bm25" | "vector" | "concept")[];
 };

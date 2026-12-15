@@ -39,7 +39,7 @@ async function main() {
 
   console.log("── personas contract ──");
   for (const persona of PERSONAS) {
-    check(checks, persona.name, Boolean(persona.system && persona.openings.length === persona.topics.length));
+    check(checks, persona.name, Boolean(persona.system && persona.corpus.includes(persona.id)));
   }
   for (const item of personaCases) {
     const persona = PERSONAS.find(p => p.id === item.personaId);

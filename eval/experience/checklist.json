@@ -8,8 +8,9 @@
     { "name": "mobile-compact", "width": 375, "height": 812 }
   ],
   "states": [
-    { "id": "lobby", "path": "/", "required": [".lobby-shell", ".seat"] },
-    { "id": "husserl-table", "path": "/table/husserl", "required": [".conversation", ".profile"] },
+    { "id": "home", "path": "/", "required": [".home", ".random", ".compose textarea"] },
+    { "id": "library", "action": "open-library", "required": [".entry", ".authors"] },
+    { "id": "resume", "action": "refresh-after-answer", "required": [".answer", ".compose textarea"] },
     { "id": "memory-settled", "action": "choose-memory", "required": [".attachments"] },
     { "id": "sources-open", "action": "send-normal-and-open-sources", "required": [".reading"] },
     { "id": "receipt", "action": "print-receipt", "required": [".receipt img"] },

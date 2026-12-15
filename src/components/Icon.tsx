@@ -1,4 +1,8 @@
 const paths = {
+  plus: "M5 12h14M12 5v14",
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5",
+  lens: "M14.8 12a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Zm7.2 0a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Z",
+  undo: "M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2",
   ticket: "M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1ZM9 9h6m-6 4h5",
   arrow: "M3 12h18m-7-7 7 7-7 7",
   back: "M21 12H3m7-7-7 7 7 7",
@@ -31,9 +35,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export function Mark() {
-  return <svg viewBox="0 0 50 45" width="45" height="41" fill="currentColor" aria-hidden="true">
-    <path d="M5 19c1 13 6 18 16 18s16-7 16-18c-7 3-24 3-32 0Zm1-2c4-3 27-3 30 0-7 3-22 3-30 0Z"/>
-    <path d="M36 21c13-6 10 10-2 9M2 38q19 5 39 0" stroke="currentColor" strokeLinecap="round" strokeWidth="2.5" fill="none"/>
-    <path d="M16 13c2-4-6-4 2-11-3 5 6 5-2 11Zm8 0c5-5-5-5 4-12-5 7 6 6-4 12Z"/>
+  return <svg width="33" height="33" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    {[0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].map(angle =>
+      <ellipse key={angle} transform={`rotate(${angle} 20 20)`} cx="20" cy="20" rx="7" ry="18" stroke="currentColor" strokeWidth="1.35"/>)}
   </svg>;
 }

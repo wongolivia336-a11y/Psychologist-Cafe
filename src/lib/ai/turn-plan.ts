@@ -17,15 +17,15 @@ export type TurnPlan = z.infer<typeof TurnPlanSchema>;
  */
 export const TURN_PLAN_TOOL = {
   name: "compose_turn",
-  description: "Compose one short, grounded turn for the philosopher at the table.",
+  description: "Give a clear, grounded reply to the user's message.",
   input_schema: {
     type: "object",
     additionalProperties: false,
     required: ["kind", "observation", "question", "pause", "sourceRefs", "spatialCue"],
     properties: {
       kind: { type: "string", enum: ["observe", "respond", "question", "silence"] },
-      observation: { type: ["string", "null"], description: "A short concrete observation, never a diagnosis or advice." },
-      question: { type: ["string", "null"], description: "One optional open question, never a why-question or instruction." },
+      observation: { type: ["string", "null"], description: "The actual answer, with an explanation or example as needed." },
+      question: { type: ["string", "null"], description: "Optional follow-up if helpful. Usually null." },
       pause: { type: "string", enum: ["none", "short", "long"] },
       sourceRefs: { type: "array", items: { type: "string" }, maxItems: 4, description: "Only source numbers from the supplied context, as strings." },
       spatialCue: { type: "string", enum: ["none", "paper", "object", "light"] },
