@@ -116,6 +116,7 @@ describe("selective recall", () => {
   }));
   it("ranks by overlap, then time, scoped to one table", () => {
     expect(recallNotes(notes, "husserl", "窗外有光").map(n => n.id)).toEqual(["0","1"]);
+    expect(recallNotes(notes, "husserl", "还记得看书吗").map(n => n.id)).toEqual(["2"]);
     expect(recallNotes(notes, "husserl", "上次说了什么").map(n => n.id)).toEqual(["2","1"]);
     expect(recallNotes(notes, "zizek", "还记得吗")).toEqual([]);
     expect(recallNotes(notes, "husserl", "今天我在海边")).toEqual([]);
@@ -134,6 +135,16 @@ it("decodes split codepoints and refuses truncated SSE", async () => {
   await readEvents(chunks(first + 'event: done\ndata: {"mode":"live"}\n\n'), receive);
   expect(receive).toHaveBeenCalledWith({ event: "text", data: { text: "在场" } });
   await expect(readEvents(chunks(first), receive)).rejects.toThrow("中断");
+});
+
+it("labels a provider outage instead of passing local prose off as a live reply", async () => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: { message: "unavailable" } }, { status: 401 })));
+  vi.resetModules();
+  const { runTurn: replay } = await import("./agent");
+  const frames: StreamEvent[] = [];
+  await replay(PERSONAS[1], input("镜像阶段", "lacan"), signal, e => frames.push(e));
+  expect(frames.at(-1)).toMatchObject({ event: "done", data: { mode: "fallback" } });
 });
 
 // Exercise the real SDK decoder and the route's public protocol with a recorded-shape tool stream.

@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   const input = parsed.data;
   const persona = getPersona(input.personaId);
   if (!persona) return Response.json({ error: "没有找到这张桌子。" }, { status: 404 });
+  const guest = persona;
 
   const route = routeTurn(input);
   if (route !== "crisis" && route !== "quiet") {
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
       try {
-        await runTurn(persona!, input, signal, ({ event, data }) => send(event, data));
+        await runTurn(guest, input, signal, ({ event, data }) => send(event, data), route);
       } catch (error) {
         if (!signal.aborted) {
           console.error("[chat]", error instanceof Error ? error.name : "failed");

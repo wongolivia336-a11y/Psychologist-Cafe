@@ -36,7 +36,8 @@ export function localReply(guest: Persona, input: TurnInput, sources: Retrieved[
   const response = (text: string, used = false) => ({ text, refs: used ? ["1"] : [] });
   if (soft) return response("听起来，这会儿连说出这句话都很费力。我在这里坐一会儿。");
   if (input.notes.length && !findBanned(input.notes[0]).length) {
-    return response(`手记里有一句「${input.notes[0].slice(0, 60)}」。今天重读它，哪一个词听起来和当时不同？`);
+    const line = input.notes[0].slice(0, 60).replace(/[。！？，；\s]+$/, "");
+    return response(`手记里有一句「${line}」。今天重读它，哪一个词听起来和当时不同？`);
   }
   if (input.memory && (user.length === 1 || /桌上|物件|它/.test(text))) {
     return response(`${input.memory.object}放在这里，桌面就有了一个中心。先看见它的是哪一面？`);

@@ -39,4 +39,4 @@ export type StreamEvent =
   | { event: "text"; data: { text: string } }
   | { event: "sources"; data: Source[] }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { mode: "live" | "local" | "quiet" | "crisis"; receipt?: string } };
+  | { event: "done"; data: { mode: "live" | "local" | "fallback" | "quiet" | "crisis"; receipt?: string } };

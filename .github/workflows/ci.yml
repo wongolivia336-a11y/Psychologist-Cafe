@@ -20,6 +20,7 @@ jobs:
       - run: npm run index
       - run: npm test
       - run: npm run test:turn
+      - run: npm run eval:agent
       - run: npm run build
       # 把评测表贴进 job summary，改了分词或扩展表一眼能看到影响
       - name: Retrieval eval

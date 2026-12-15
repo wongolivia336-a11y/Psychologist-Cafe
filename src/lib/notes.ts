@@ -51,11 +51,10 @@ function terms(text: string) {
 export function recallNotes(notes: Note[], guest: GuestId, text: string) {
   const query = terms(text);
   const explicit = /还记得|上次|那天说|之前说|我的手记/.test(text);
-  return notes
+  const ranked = notes
     .filter(note => note.guest === guest)
     .map(note => ({ note, hits: [...terms(note.text)].filter(t => query.has(t)).length }))
-    .filter(({ hits }) => hits > 0 || explicit)
-    .sort((a, b) => b.hits - a.hits || b.note.savedAt - a.note.savedAt)
-    .slice(0, 2)
-    .map(({ note }) => note);
+    .sort((a, b) => b.hits - a.hits || b.note.savedAt - a.note.savedAt);
+  const matches = ranked.filter(({ hits }) => hits > 0);
+  return (matches.length || !explicit ? matches : ranked).slice(0, 2).map(({ note }) => note);
 }

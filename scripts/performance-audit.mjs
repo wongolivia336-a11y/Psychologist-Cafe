@@ -40,10 +40,11 @@ async function measure(browser, viewport, route) {
     }).observe({ type: "longtask", buffered: true });
   });
   try {
-    await page.goto(BASE_URL + "/", { waitUntil: "networkidle" });
+    await page.goto(BASE_URL + route, { waitUntil: "networkidle" });
     await confirmAdult(page);
     await page.goto(BASE_URL + route, { waitUntil: "networkidle" });
-    await page.waitForTimeout(1200);
+    await page.locator(".conversation").waitFor();
+    await page.evaluate(() => document.fonts.ready);
     return await page.evaluate(() => {
       const navigation = performance.getEntriesByType("navigation")[0];
       return {

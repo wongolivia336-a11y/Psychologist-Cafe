@@ -11,7 +11,7 @@ export function generateStaticParams() {
 export default async function TablePage({ params }: { params: Promise<{ id: string }> }) {
   const guest = guestById((await params).id);
   if (!guest) notFound();
-  return <AdultGate>
+  return <AdultGate guest={guest}>
     <Suspense fallback={<div aria-busy="true" />}>
       <MealScene key={guest.id} guest={guest}/>
     </Suspense>

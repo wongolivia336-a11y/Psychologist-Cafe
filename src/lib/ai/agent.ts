@@ -1,12 +1,11 @@
-import { anthropic, MODEL } from "../claude";
-import { buildSystem } from "../prompt";
+import { APIError } from "@anthropic-ai/sdk";
 import { crisisMessage, detectCrisis, StreamingFilter } from "../safety";
 import type { Persona } from "../personas";
 import type { StreamEvent, TurnInput } from "./contract";
-import { history, signReply } from "./history";
+import { signReply } from "./history";
 import { localReply } from "./local";
+import { compose } from "./model";
 import { readForTurn, readings } from "./reading";
-import { TURN_PLAN_TOOL, TurnPlanSchema, normalizeTurnPlan, renderTurnPlan } from "./turn-plan";
 
 type Emit = (event: StreamEvent) => void;
 
@@ -18,9 +17,8 @@ export function routeTurn(input: TurnInput) {
   return risk === "soft" ? "gentle" : "discuss";
 }
 
-export async function runTurn(persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit) {
+export async function runTurn(persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit, route = routeTurn(input)) {
   signal.throwIfAborted();
-  const route = routeTurn(input);
   if (route === "crisis" || route === "quiet") {
     emit({ event: "text", data: { text: route === "crisis" ? crisisMessage() : "（我们安静地坐了一会儿。）" } });
     emit({ event: "done", data: { mode: route } });
@@ -30,7 +28,7 @@ export async function runTurn(persona: Persona, input: TurnInput, signal: AbortS
   const soft = route === "gentle";
   const sources = soft ? [] : await readForTurn(persona, input, signal);
   signal.throwIfAborted();
-  const filter = new StreamingFilter();
+  let filter = new StreamingFilter();
   let sent = "";
   const publish = (text: string) => {
     if (!text || signal.aborted) return;
@@ -38,50 +36,22 @@ export async function runTurn(persona: Persona, input: TurnInput, signal: AbortS
     emit({ event: "text", data: { text } });
   };
 
-  const live = Boolean(process.env.ANTHROPIC_API_KEY);
-  let refs: string[];
-  if (live) {
-    const stream = anthropic().messages.stream({
-      model: MODEL,
-      max_tokens: 650,
-      system: buildSystem(persona, sources, soft),
-      tools: [TURN_PLAN_TOOL],
-      tool_choice: { type: "tool", name: "compose_turn", disable_parallel_tool_use: true },
-      messages: history(persona, input),
-    }, { signal });
-
-    // The SDK supplies cumulative JSON snapshots. Pass only new observation text through
-    // the sentence buffer. Neither raw tool arguments nor rejected words enter the SSE stream.
-    let prefix = "";
-    let raw = "";
-    stream.on("inputJson", (delta, snapshot) => {
-      raw += delta;
-      let observation = (snapshot as { observation?: unknown } | null)?.observation;
-      // SDK 0.72 omits an unfinished string. Close just that string and its top-level
-      // object, deferring partial escape sequences to the next event.
-      if (observation === undefined) {
-        try { observation = JSON.parse(raw + '"}').observation; }
-        catch { return; }
-      }
-      const partial = TurnPlanSchema.shape.observation.safeParse(observation);
-      if (!partial.success || !partial.data?.startsWith(prefix)) return;
-      const next = partial.data.replace(/[\uD800-\uDBFF]$/, "");
-      publish(filter.push(next.slice(prefix.length)));
-      prefix = next;
-    });
-
-    const message = await stream.finalMessage();
-    signal.throwIfAborted();
-    const tool = message.content.find(block => block.type === "tool_use");
-    if (!tool || tool.name !== TURN_PLAN_TOOL.name || !TurnPlanSchema.safeParse(tool.input).success) {
-      throw new Error("Incomplete turn");
+  let mode: "local" | "live" | "fallback" = "local";
+  let refs: string[] = [];
+  if (process.env.ANTHROPIC_API_KEY) {
+    try {
+      refs = await compose(persona, input, sources, soft, signal, delta => publish(filter.push(delta)));
+      mode = "live";
+    } catch (error) {
+      signal.throwIfAborted();
+      // Never splice a local ending onto a partial model reply.
+      if (sent || !(error instanceof APIError)) throw error;
+      console.warn("[chat] provider unavailable", error.status);
+      filter = new StreamingFilter();
+      mode = "fallback";
     }
-    const plan = normalizeTurnPlan(tool.input, sources.length);
-    const text = renderTurnPlan(plan);
-    if (!text.startsWith(prefix)) throw new Error("Inconsistent turn");
-    publish(filter.push(text.slice(prefix.length)));
-    refs = plan.sourceRefs;
-  } else {
+  }
+  if (mode !== "live") {
     const response = localReply(persona, input, sources, soft);
     publish(filter.push(response.text));
     refs = response.refs;
@@ -90,5 +60,5 @@ export async function runTurn(persona: Persona, input: TurnInput, signal: AbortS
   if (filter.violations.length) refs = [];
   if (!sent.trim()) publish("我们先在这里停一停。");
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
-  emit({ event: "done", data: { mode: live ? "live" : "local", receipt: signReply(persona, sent) } });
+  emit({ event: "done", data: { mode, receipt: mode === "live" ? signReply(persona, sent) : undefined } });
 }

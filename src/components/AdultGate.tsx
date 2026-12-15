@@ -4,10 +4,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ADULT_SESSION_KEY } from "@/lib/notice";
+import type { Guest } from "@/lib/guests";
 import Dialog from "./Dialog";
 import { Icon } from "./Icon";
 
-export default function AdultGate({ children }: { children: ReactNode }) {
+export default function AdultGate({ guest, children }: { guest: Guest; children: ReactNode }) {
   const [confirmed, setConfirmed] = useState<boolean>();
   const router = useRouter();
 
@@ -19,8 +20,11 @@ export default function AdultGate({ children }: { children: ReactNode }) {
   if (confirmed === undefined) return <div aria-busy="true"/>;
   if (confirmed) return <>{children}</>;
 
-  return <Dialog title="入座之前" onClose={() => router.replace("/")}>
-    <p>这里是为成年人开放的 AI 哲学咖啡馆。谈话结束后，只有你主动写下的手记会留在本机。</p>
+  return <Dialog title={`与${guest.short}同桌`} onClose={() => router.replace("/")}>
+    <div className="invitation" data-guest={guest.id}>
+      <div className="profile-art"><div className="portrait"/></div>
+      <p>这里是面向成年人的 AI 哲学咖啡馆。只有你选择保存的手记会留在本机。</p>
+    </div>
     <div className="actions">
       <Link href="/notice" className="small-link">了解更多</Link>
       <button className="primary adult-gate__confirm" onClick={() => {

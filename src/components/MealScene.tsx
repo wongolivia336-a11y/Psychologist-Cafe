@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Guest } from "@/lib/guests";
 import type { Source } from "@/lib/ai/contract";
-import { NOTE_LENGTH } from "@/lib/notes";
+import { NOTE_LENGTH, recallNotes } from "@/lib/notes";
 import { developPhoto, type Photo } from "@/lib/photo";
 import { Icon } from "./Icon";
 import { useConversation } from "./useConversation";
@@ -27,7 +27,10 @@ export default function MealScene({ guest }: { guest: Guest }) {
   const [reading, read] = useState<Source[]>();
   const [quiet, setQuiet] = useState(false);
   const [receipt, openReceipt] = useState(false);
-  const { notes } = useNotebook();
+  const { notes, recall } = useNotebook();
+  const [skipped, skip] = useState<string[]>([]);
+  const matched = recall && draft.trim()
+    ? recallNotes(notes, guest.id, draft).filter(n => !skipped.includes(n.id) && n.text !== draft.trim()) : [];
   const initialNote = notes.find(note => note.id === noteId && note.guest === guest.id);
   const brought = useRef<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -77,12 +80,13 @@ export default function MealScene({ guest }: { guest: Guest }) {
   function submit(value: string) {
     if (busy || uploading || crisis) return;
     follow.current = true;
-    void send(value, { memory, dish: photo?.dish });
+    void send(value, { memory, dish: photo?.dish, notes: matched.map(n => n.text) })
+      .then(complete => { if (complete) skip([]); });
   }
 
   const latest = lines.at(-1)?.sources ?? [];
   const opening = guest.openings[topic];
-  const quotes = [opening, ...lines.filter(line => line.mode === "live" || line.mode === "local").map(line => line.content)];
+  const quotes = [opening, ...lines.filter(line => line.mode && !["crisis", "quiet"].includes(line.mode)).map(line => line.content)];
   const bookmark = (text: string) => <button className="icon bookmark" aria-label="写入手记"
     title="写入手记" onClick={() => save(text.slice(0, NOTE_LENGTH))}><Icon name="pin" size={16}/></button>;
 
@@ -136,16 +140,29 @@ export default function MealScene({ guest }: { guest: Guest }) {
               </button> : null}
               {line.recalled ? <span>带入 {line.recalled} 条手记</span> : null}
               {line.mode === "local" && <span>本地演练</span>}
+              {line.mode === "fallback" && <span>模型暂不可用 · 本地演练</span>}
             </div>}
           </article>;
         })}
       </div>
       {!crisis && <div className="compose">
         {!lines.length && !draft && !memory && !photo && <div className="starters">
-          {guest.starters.map(text => <button key={text} onClick={() => submit(text)} disabled={uploading}>{text}</button>)}
+          {guest.starters.map(text => <button key={text} onClick={() => {
+            if (recall && recallNotes(notes, guest.id, text).length) {
+              write(text);
+              input.current?.focus();
+            } else submit(text);
+          }} disabled={uploading}>{text}</button>)}
         </div>}
         {(error || photoError) && <p role="alert">{photoError || error}</p>}
         <form onSubmit={event => { event.preventDefault(); submit(draft); }}>
+          {!!matched.length && <div className="matches">
+            <span>随这句带上</span>
+            {matched.map(n => <button key={n.id} type="button" title={n.text} aria-label={`本轮不带手记 ${n.text}`}
+              onClick={() => skip(ids => [...ids,n.id])}>
+              <Icon name="pin" size={13}/><span>{n.text}</span><Icon name="close" size={14}/>
+            </button>)}
+          </div>}
           {(memory || photo || uploading) && <div className="attachments">
             {memory && <button type="button" onClick={() => setPicking(true)} title={memory.label}>
               <Icon name="box" size={16}/>{memory.object}<Icon name="pen" size={13}/></button>}

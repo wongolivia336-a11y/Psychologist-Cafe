@@ -1,56 +1,18 @@
-# 静物资产 prompts
+# 咖啡馆版画
 
-本轮先把缺失资产落成可复用的 prompt，并将一张低对比度矿物纸张纹理接入页面：
+内置 imagegen 生成两张独立版画，编码为 WebP，质量 90。首屏采用正片叠底。人物使用同一版画的四个象限，桌号与位置顺序一一对应。
 
-- 已生成并接入：`public/assets/mineral-paper-grain-v1.webp`
-- 生成方式：内置 image generation，原始 1254px 纹理压缩为 768px WebP，约 130KB。
-- 当前 3D 场景仍使用程序化几何；没有把未验证的 Blender/GLB 文件冒充成已完成资产。
+## [窗景](../public/assets/window.webp)
 
-## 1. Blender / GLB：桌面静物套件
+Use case: illustration-story. Produce a single exquisite, super-wide landscape horizontal 2.25:1 print illustration for the masthead of an intellectual Left Bank philosophy café. NO letters, no text, no design mockup, just a scene drawn on clean white paper. A handmade, airy late-modernist European book illustration combining a very finely detailed, expressive warm black ink etching (drypoint crosshatching and loose gestural calligraphic strokes) with a SINGLE round, perfectly flat muted burnt vermilion sun, a little stippled. Stunning linework. No other color.
+The viewer is inside a Parisian café next to an enormous open window. The foreground focal point in the right half is a beautifully drawn empty curved black bentwood bistro chair, next to a close-up round café table with fine dark rim. On the table a very distinct white ceramic coffee cup on saucer full of black coffee (thin wisps of rising steam), an open book with curling pages, and a tiny glass bud vase with a few slender olive twigs. Objects clear and generous in size. The chair is to the RIGHT behind the table. The round tabletop can be cropped at bottom of image. Strong bold inky darks around the chair, edge and shadows. Far behind it, in much lighter delicate sketch lines, a panorama over the Seine, a graceful low stone arch bridge, rooftops and a distant small domed building. One large round solid rust orange setting sun hangs in the open white sky just LEFT of the chair and ABOVE the bridge, at 47% across and 33% down, diameter 31% of the image HEIGHT. A few small black swallows. On the far RIGHT vertical dark window mullions and loose leafy shadows in black ink at top right. Warm, restful, refined and romantic, with bold contrast. Air and space between lines.
+Important framing: illustration is asymmetrical. All objects composed as ONE harmonious scene on the center-right, with a horizontal baseline. The LEFTMOST 15% of the picture is completely PURE WHITE negative space, no lines reaching left edge, sketch softly trails off into loose fading unfinished strokes toward the left. Keep the SKY white and very clean. Main subjects fully in frame, avoid clipping the sun or chair at top. Dense towards the bottom right edge. No border, no lettering, no logo, no human figures, no solid gray areas, no gradients, no heavy vintage paper color, no watercolor washes, no photorealism.
 
-```text
-Create a small production-ready still-life asset kit for a quiet philosophical cafe scene.
-Export four separate GLB files: a shallow ceramic plate, a thin drinking glass, a folded paper sheet,
-and a vintage pocket watch. Use real-world scale in meters, clean pivots at the contact point,
-applied transforms, named materials, and sensible origin placement. The camera should read as a
-slightly elevated tabletop view. Materials: cool bone ceramic with subtle roughness variation,
-thin translucent blue-gray glass with a readable rim, matte off-white paper with a soft edge,
-and desaturated blue steel for the watch. Keep topology economical for mobile WebGL; no bevel
-subdivision above what is visually necessary; no text, logos, food, hands, or people. Deliver
-separate meshes and a mobile LOD for each asset. The assets must look good under a cool soft key
-light and a muted teal fill light.
-```
+## [人物](../public/assets/portraits.webp)
 
-验收：每个 GLB 都能独立加载；材质不依赖 Blender 本地路径；移动端单资产尽量控制在 50k triangles 内；
-提供 `plate.glb`、`glass.glb`、`paper.glb`、`pocket-watch.glb` 和一份 license/author 说明。
-
-## 2. Image generation：背景 / 纸张材质
-
-```text
-Use case: stylized-concept
-Asset type: seamless website material texture for a cold still-life theater
-Primary request: a subtle mineral paper and graphite grain texture for a tiled Three.js scene
-Scene/backdrop: flat square texture, no perspective, no horizon
-Style/medium: refined editorial material study, matte and tactile, low contrast
-Color palette: pale blue-gray, bone white, muted slate, trace of desaturated teal
-Constraints: no objects, no plate, no food, no glass, no hands, no people, no logo, no text, no watermark
-Avoid: warm brown dashboard colors, glossy highlights, dramatic shadows, decorative patterns
-```
-
-## 3. 记忆物件变体
-
-```text
-Generate six isolated still-life object cutouts for a restrained philosophical cafe interface:
-an old coin, a family photograph with no readable faces, an empty plate, a single key, a folded
-school uniform, and an unposted letter. Editorial object photography, cool mineral light, muted
-blue-gray and bone palette, transparent background, centered object, consistent scale and camera,
-no readable text, no logos, no people, no food metrics, no watermark. Produce one transparent PNG
-per object and keep the silhouette legible at 64px.
-```
-
-## 4. Three.js 接入约束
-
-- 首选 GLB + `GLTFLoader`，不要把大图当作 3D 模型替代品。
-- 资产加载失败时保留程序化几何或 Canvas 回退；不能因为 WebGL/GLB 失败而白屏。
-- 纹理首选 WebP/KTX2，首屏不预加载未使用的桌位资产。
-- 不把“餐盘内容”解释成营养、重量、热量、完成度或身体评价。
+Use case: illustration-story. Make ONE SQUARE plate of finely engraved editorial portraits of four European philosophers for an intellectual Parisian literary quarterly. Square canvas divided into an exact 2 x 2 grid with no visible dividers and a PURE WHITE paper background. Four separate floating head and shoulders VIGNETTES in black ink. Each portrait is a bust fully contained in the center of its own quadrant, same scale, clean white margins all around each head, no overlapping. NOTHING ELSE. No text, no labels, no frames, no circles. Beautiful expressive linework: traditional detailed black-and-white drypoint engraved crosshatching, lively hand-drawn fine black lines for facial features with deep inky black shadows in clothing and hair, loose gestural ink strokes tailing off at the shoulders like unfinished portraits in an artist sketchbook. No gray washes. Not photos. They seem present and human, intelligent and a little warm. Turned in slight three-quarter views.
+Top left centered at 25% x 25%: Edmund Husserl as an older man, high bald forehead, round wire eyeglasses, prominent full white mustache connecting to a carefully groomed fairly short pointed white beard, wing collar, black suit and small bow tie. Looking slightly toward the right.
+Top right centered at 75% x 25%: Jacques Lacan in the 1960s, clean shaven with thick wavy slicked-back white hair, angular face, his signature heavy black angular spectacles, dark suit and tie. Looks at the viewer slightly turned left.
+Bottom left centered at 25% x 75%: Slavoj Žižek around 60 years old, characteristic tousled dark hair, unkempt gray scruffy beard and plain black crew neck T-shirt, NO glasses, gaze slightly right.
+Bottom right centered at 75% x 75%: Maurice Merleau-Ponty around 43, elegant mid-century very well groomed wavy neatly parted dark hair, clean-shaven, handsome long narrow face, high forehead, thin lips, NO glasses, dark suit and tie, looking to left.
+All four are carefully observed recognizable likenesses. Each floating illustration ends naturally with loose hatch strokes across upper chest, no cutoffs, no hard edges. Important: EACH bust from top of hair to chest occupies approx 41% of total page height, with white space in between and some extra blank margins along page edges. Black ink only on flat bright white. No signature.

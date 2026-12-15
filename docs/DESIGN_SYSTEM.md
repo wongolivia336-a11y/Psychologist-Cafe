@@ -1,38 +1,12 @@
-# Design system specification
+# 在场的视觉与交互
 
-## Foundations
+白天像一本摊开的书。窗景沿右边出血，左侧的日期问候、主标题和入座按钮共享一根竖线。四张肖像选用一致的裁切和不同的纸色。入座后，人物、话语和书页各有自己的位置。夜间，窗景改为浅色刻线，人物继续用深墨印在稍暗的纸面上。
 
-The visual language remains restrained: pale mineral paper or nocturnal ink, thin rules, serif reading text and a single cool blue-grey accent. Semantic CSS variables are exposed for backgrounds, surfaces, text, borders, accent, focus, danger and success. Existing direction tokens remain the source for the static first paint; runtime preference tokens take precedence after the bootstrap script.
+- 场景取意于巴黎 [Café de Flore](https://cafedeflore.fr/) 的咖啡馆文化。编号、标题层次与连续书封的秩序参考了 [Willy Fleckhaus 为 Suhrkamp 所做的设计](https://www.suhrkamp.de/thema/willy-fleckhaus-und-der-suhrkamp-verlag-b-4029)。
+- 标题使用本地托管的 Noto Serif SC，西文斜体使用 Cormorant Garamond。正文使用系统字体。纸色、字色、对比和动效在 [appearance.ts](../src/lib/appearance.ts) 中定义。
+- 桌面横向四席，窄屏改两列。对话页在手机上把人物移到页头，消息区独立滚动，输入框保留在视口内。用户向上读旧消息时暂停跟随滚动。
+- [插画生成记录](ASSET_PROMPTS.md) 保存了构图、工具与原始提示词。成品为两张本地 WebP，人物合在一张方形版上。窗外雨声由浏览器 Web Audio 实时合成。
 
-| Category | Semantic variables |
-| --- | --- |
-| Background | color-background-primary, color-background-secondary, color-background-elevated |
-| Surface | color-surface-default, color-surface-hover, color-surface-active |
-| Text | color-text-primary, color-text-secondary, color-text-muted |
-| Feedback | color-focus, color-danger, color-success |
-| Motion | instant 90ms, fast 180ms, normal 240ms, deliberate 340ms |
-| Space | space-1 through space-4 at 8px increments |
+## 编辑参考
 
-Chroma uses bounded OKLCH-to-sRGB conversion. When a requested value leaves the sRGB gamut, chroma is reduced before conversion. It never applies a saturation filter to the document.
-
-## Appearance preferences
-
-Preferences include theme light/dark/system, direction gallery/mineral/nocturnal, brightness 72–116, chroma 0–100, contrast normal/high and motion system/reduced/full.
-
-Anonymous preferences persist locally under cafe:appearance:v1; legacy session values migrate on read. They apply before hydration via the same generated implementation used after React mounts. No network request participates in an appearance change.
-
-Theme and direction use the View Transition API where available. The fallback is a 340ms color transition limited to surfaces and text. Reduced-motion preference skips that transition. Brightness changes the palette’s lightness, never the whole document’s rendered pixels.
-
-## Components and states
-
-- **Appearance popover**: closed/open, selected/unselected, keyboard focus, reduced-motion. It restores focus after Escape and uses a mobile bottom sheet.
-- **Buttons**: default, hover, pressed, disabled, focus-visible. Pressed feedback is surface color, not bounce.
-- **Conversation**: idle, pending, silence, cancelled, route error and crisis. It only follows new text when the reader is already at the end.
-- **Source drawer**: collapsed/expanded; source links are labelled by licence and section.
-- **Still life**: raw Three.js when compositing works; Canvas when WebGL or alpha fails.
-
-## Typography and layout
-
-The primary stack is Songti SC / Noto Serif SC / Source Han Serif SC / Georgia. Controls use the system sans stack. Reading copy is 1rem with a 2.0 line-height; secondary editorial metadata is 0.75rem with no control smaller than 44px high.
-
-The table switches from two columns at 900px to a vertical composition below 680px. Conversation states are explicitly scrolled into view in visual tests. Safe-area padding is applied at the bottom of the table layout.
+拉康与梅洛-庞蒂的概念说明参考 Stanford Encyclopedia of Philosophy 的 [Jacques Lacan](https://plato.stanford.edu/entries/lacan/) 和 [Maurice Merleau-Ponty](https://plato.stanford.edu/entries/merleau-ponty/)。每位谈话者的开场与对白均为创作。

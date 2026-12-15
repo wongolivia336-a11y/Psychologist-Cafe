@@ -133,12 +133,9 @@ nav [aria-current] { color: var(--accent); }
 .identity p { margin-top: 14px; font-size: clamp(14px,1vw,17px); letter-spacing: .02em; animation: appear .38s; }
 .lobby-footer { margin-top: 48px; border-top: 1px solid var(--line); padding: 21px 0 29px; color: var(--muted); font-size: 13px; }
 .lobby-footer a { display: flex; align-items: center; gap: 4px; }
-[data-theme=dark] .window, [data-theme=dark] .portrait { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg) sepia(.2); }
-[data-theme=dark] [data-guest] { --tint: color-mix(in srgb, var(--ink), var(--base-tint, #aaa) 15%); }
-[data-theme=dark] [data-guest=husserl] { --base-tint: #dda763; }
-[data-theme=dark] [data-guest=lacan] { --base-tint: #73a778; }
-[data-theme=dark] [data-guest=zizek] { --base-tint: #e88360; }
-[data-theme=dark] [data-guest=merleau-ponty] { --base-tint: #84a7bd; }
+[data-theme=dark] .window { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg) sepia(.2); }
+[data-theme=dark] :is(.print,.profile-art) { background: color-mix(in srgb, var(--tint) 72%, var(--ink)); color: #29251e; }
+[data-theme=dark] .mine p { background: color-mix(in srgb, var(--tint) 14%, var(--ink)); }
 
 .art-direction-control { position: relative; display: flex; }
 .appearance-trigger { width: 28px; }
