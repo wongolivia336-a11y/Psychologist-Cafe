@@ -1,47 +1,32 @@
 "use client";
 
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ADULT_SESSION_KEY, NOTICE_POINTS, NOTICE_TITLE } from "@/lib/notice";
+import { useRouter } from "next/navigation";
+import { ADULT_SESSION_KEY } from "@/lib/notice";
+import Dialog from "./Dialog";
+import { Icon } from "./Icon";
 
-type GateState = "checking" | "needs-confirmation" | "confirmed";
-
-export default function AdultGate({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<GateState>("checking");
+export default function AdultGate({ children }: { children: ReactNode }) {
+  const [confirmed, setConfirmed] = useState<boolean>();
+  const router = useRouter();
 
   useEffect(() => {
-    if (window.location.pathname === "/notice") {
-      setState("confirmed");
-      return;
-    }
-    setState(sessionStorage.getItem(ADULT_SESSION_KEY) === "yes" ? "confirmed" : "needs-confirmation");
+    try { setConfirmed(sessionStorage.getItem(ADULT_SESSION_KEY) === "yes"); }
+    catch { setConfirmed(false); }
   }, []);
 
-  if (state === "confirmed") return <>{children}</>;
-  if (state === "checking") return <div className="adult-gate" aria-busy="true" />;
+  if (confirmed === undefined) return <div aria-busy="true"/>;
+  if (confirmed) return <>{children}</>;
 
-  return (
-    <div className="adult-gate" role="dialog" aria-labelledby="adult-gate-title" aria-modal="true">
-      <section className="adult-gate__panel">
-        <div className="scene-kicker">Before you sit down</div>
-        <h1 id="adult-gate-title">{NOTICE_TITLE}</h1>
-        <div className="adult-gate__copy">
-          {NOTICE_POINTS.slice(0, 3).map((point) => <p key={point}>{point}</p>)}
-        </div>
-        <div className="adult-gate__actions">
-          <button
-            type="button"
-            onClick={() => {
-              sessionStorage.setItem(ADULT_SESSION_KEY, "yes");
-              setState("confirmed");
-            }}
-            className="adult-gate__confirm"
-          >
-            我已达到法定成年年龄，并理解这是什么
-          </button>
-          <Link href="/notice" className="quiet-link">阅读完整说明</Link>
-        </div>
-      </section>
+  return <Dialog title="入座之前" onClose={() => router.replace("/")}>
+    <p>这里是为成年人开放的 AI 哲学咖啡馆。谈话结束后，只有你主动写下的手记会留在本机。</p>
+    <div className="actions">
+      <Link href="/notice" className="small-link">了解更多</Link>
+      <button className="primary adult-gate__confirm" onClick={() => {
+        try { sessionStorage.setItem(ADULT_SESSION_KEY, "yes"); } catch { /* Private browsing */ }
+        setConfirmed(true);
+      }}>我已成年，入座 <Icon name="arrow"/></button>
     </div>
-  );
+  </Dialog>;
 }

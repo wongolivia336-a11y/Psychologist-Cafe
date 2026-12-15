@@ -149,7 +149,6 @@ export class StreamingFilter {
       const hits = findBanned(sentence);
       if (hits.length) {
         this.blocked.push(...hits);
-        console.warn("[safety] 拦截句子：", sentence.trim(), hits);
       } else {
         out += sentence;
       }
@@ -167,7 +166,6 @@ export class StreamingFilter {
     const hits = findBanned(tail);
     if (hits.length) {
       this.blocked.push(...hits);
-      console.warn("[safety] 拦截尾句：", tail.trim(), hits);
       return "";
     }
     return tail;

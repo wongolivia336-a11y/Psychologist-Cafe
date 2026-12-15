@@ -1,402 +1,186 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import Dish, { type DishData } from "./Dish";
-import ArtDirectionControl from "./ArtDirectionControl";
-import type { Persona } from "@/lib/personas";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { Guest } from "@/lib/guests";
+import type { Source } from "@/lib/ai/contract";
+import { NOTE_LENGTH } from "@/lib/notes";
+import { developPhoto, type Photo } from "@/lib/photo";
+import { Icon } from "./Icon";
+import { useConversation } from "./useConversation";
+import { Notebook, useNotebook } from "./Notebook";
+import { Reading } from "./Reading";
+import { Receipt } from "./Receipt";
+import Objects, { type Keepsake } from "./Objects";
 
-type MemoryKey = "coin" | "photo" | "plate" | "key" | "uniform" | "letter";
+export default function MealScene({ guest }: { guest: Guest }) {
+  const params = useSearchParams();
+  const topic = [1, 2].includes(Number(params.get("topic"))) ? Number(params.get("topic")) : 0;
+  const noteId = params.get("note");
+  const { lines, send, busy, stop, draft, write, error } = useConversation(guest, topic);
+  const [memory, place] = useState<Keepsake | null>(null);
+  const [photo, show] = useState<Photo | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [saving, save] = useState<string>();
+  const [reading, read] = useState<Source[]>();
+  const [quiet, setQuiet] = useState(false);
+  const [receipt, openReceipt] = useState(false);
+  const { notes } = useNotebook();
+  const initialNote = notes.find(note => note.id === noteId && note.guest === guest.id);
+  const brought = useRef<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const upload = useRef<AbortController | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const crisis = lines.at(-1)?.mode === "crisis";
 
-const MEMORY_OBJECTS: { key: MemoryKey; name: string }[] = [
-  { key: "coin", name: "一枚旧硬币" },
-  { key: "photo", name: "一张全家福" },
-  { key: "plate", name: "一个空盘子" },
-  { key: "key", name: "一把钥匙" },
-  { key: "uniform", name: "一件校服" },
-  { key: "letter", name: "一封没寄出的信" },
-];
-
-type Msg = { role: "user" | "assistant"; content: string };
-type Source = {
-  id?: string;
-  section: string;
-  author: string;
-  title: string;
-  license: string;
-  sourcePage?: string;
-};
-
-function ObjectGlyph({ kind }: { kind: MemoryKey }) {
-  const common = {
-    width: 27,
-    height: 27,
-    viewBox: "0 0 27 27",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.2,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-
-  if (kind === "coin") {
-    return <svg {...common}><circle cx="13.5" cy="13.5" r="8" /><path d="M10.5 10.5c2-1.4 4.9-.8 5.7 1.2.7 1.9-.8 3.2-2.7 3.2-1.8 0-2.8.8-2.3 2.1.5 1.4 2.5 2 4.4 1.1" /></svg>;
-  }
-
-  if (kind === "photo") {
-    return <svg {...common}><rect x="5" y="6.5" width="17" height="14" rx="1" /><circle cx="10" cy="11" r="1.6" /><path d="m7 18 4.2-4 3.2 2.7 2.4-2.1 3.2 3.4" /></svg>;
-  }
-
-  if (kind === "plate") {
-    return <svg {...common}><ellipse cx="13.5" cy="14" rx="9" ry="6" /><ellipse cx="13.5" cy="13.3" rx="6.6" ry="3.8" /><path d="M4.5 14c.7 3.3 4.5 5.6 9 5.6s8.3-2.3 9-5.6" /></svg>;
-  }
-
-  if (kind === "key") {
-    return <svg {...common}><circle cx="9.5" cy="11" r="3.4" /><path d="m12 13.5 8.5 8.5M17 18.5l2-2M14.8 16.3l2-2" /></svg>;
-  }
-
-  if (kind === "uniform") {
-    return <svg {...common}><path d="m9 6 4.5 3L18 6l3.8 3.1-2.2 4.1-2.2-1.4v9.1H9.6v-9.1l-2.2 1.4-2.2-4.1L9 6Z" /><path d="M13.5 9v11.9M11.5 12h4" /></svg>;
-  }
-
-  return <svg {...common}><path d="M5 7.5h17v12H5z" /><path d="m5.5 8 8 6 8-6M5 19l5.8-5.2M22 19l-5.8-5.2" /></svg>;
-}
-
-export default function MealScene({ persona }: { persona: Persona }) {
-  const [messages, setMessages] = useState<Msg[]>([]);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [dish, setDish] = useState<DishData>(null);
-  const [dishBusy, setDishBusy] = useState(false);
-  const [memory, setMemory] = useState<{ key: MemoryKey; object: string; label: string } | null>(null);
-  const [memLabel, setMemLabel] = useState("");
-  const [pickingMemory, setPickingMemory] = useState(false);
-  const [sources, setSources] = useState<Source[]>([]);
-  const [showSources, setShowSources] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [crisisActive, setCrisisActive] = useState(false);
-  const [sceneKind, setSceneKind] = useState<"observe" | "respond" | "question" | "silence">("observe");
-
-  const scroller = useRef<HTMLDivElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const requestAbort = useRef<AbortController | null>(null);
-  const followConversation = useRef(true);
-
+  useEffect(() => () => upload.current?.abort(), []);
   useEffect(() => {
-    const o = persona.openings;
-    if (o.length) setMessages([{ role: "assistant", content: o[Math.floor(Math.random() * o.length)] }]);
-  }, [persona]);
-
-  useEffect(() => {
-    const node = scroller.current;
-    if (node && followConversation.current) {
-      node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
+    if (initialNote && brought.current !== initialNote.id) {
+      brought.current = initialNote.id;
+      write(initialNote.text);
+      input.current?.focus();
     }
-  }, [messages]);
+  }, [initialNote, write]);
+  useEffect(() => {
+    const box = input.current;
+    if (box) {
+      box.style.height = "auto";
+      box.style.height = Math.min(box.scrollHeight, 146) + "px";
+    }
+  }, [draft, quiet]);
+  useEffect(() => {
+    if (log.current && follow.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [lines, quiet]);
 
-  useEffect(() => () => requestAbort.current?.abort(), []);
-
-  const send = useCallback(
-    async (text: string) => {
-      if (!text.trim() || busy) return;
-      setError(null);
-      const next: Msg[] = [...messages, { role: "user", content: text.trim() }];
-      setMessages([...next, { role: "assistant", content: "" }]);
-      setInput("");
-      setBusy(true);
-      followConversation.current = true;
-      const controller = new AbortController();
-      requestAbort.current = controller;
-
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            personaId: persona.id,
-            messages: next,
-            dish,
-            memory: memory ? { object: memory.object, label: memory.label } : null,
-          }),
-        });
-
-        if (!res.ok || !res.body) {
-          const j = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-          throw new Error(j.error ?? `HTTP ${res.status}`);
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-
-          const frames = buf.split("\n\n");
-          buf = frames.pop() ?? "";
-
-          for (const frame of frames) {
-            const evLine = frame.match(/^event:\s*(.+)$/m);
-            const dataLine = frame.match(/^data:\s*(.+)$/m);
-            if (!evLine || !dataLine) continue;
-
-            const ev = evLine[1].trim();
-            let payload: unknown;
-            try {
-              payload = JSON.parse(dataLine[1]);
-            } catch {
-              continue;
-            }
-
-            if (ev === "crisis") {
-              setCrisisActive(true);
-            } else if (ev === "scene") {
-              setSceneKind((payload as { kind: "observe" | "respond" | "question" | "silence" }).kind);
-            } else if (ev === "sources") {
-              setSources(payload as Source[]);
-            } else if (ev === "text") {
-              const { text: chunk } = payload as { text: string };
-              setMessages((prev) => {
-                const copy = [...prev];
-                copy[copy.length - 1] = {
-                  role: "assistant",
-                  content: copy[copy.length - 1].content + chunk,
-                };
-                return copy;
-              });
-            } else if (ev === "error") {
-              setError((payload as { message: string }).message);
-            }
-          }
-        }
-      } catch (err) {
-        if ((err as Error).name === "AbortError") {
-          setError("这一句先停在这里。");
-        } else {
-          setError((err as Error).message);
-        }
-        setMessages((prev) => prev.slice(0, -1));
-      } finally {
-        if (requestAbort.current === controller) requestAbort.current = null;
-        setBusy(false);
-      }
-    },
-    [busy, dish, memory, messages, persona.id],
-  );
-
-  const onPhoto = useCallback(async (file: File) => {
-    setDishBusy(true);
-    setError(null);
+  async function addPhoto(image: File) {
+    if (upload.current) return;
+    const controller = new AbortController();
+    upload.current = controller;
+    setPhotoError("");
+    setUploading(true);
     try {
-      const buf = await file.arrayBuffer();
-      let bin = "";
-      const bytes = new Uint8Array(buf);
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const res = await fetch("/api/dish", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ imageBase64: btoa(bin), mediaType: file.type }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
-      setDish(json as DishData);
-    } catch (err) {
-      setError((err as Error).message);
+      const next = await developPhoto(image, controller.signal);
+      if (!controller.signal.aborted) show(next);
+    } catch (cause) {
+      if (!controller.signal.aborted) setPhotoError(cause instanceof Error && !(cause instanceof DOMException)
+        && !(cause instanceof TypeError) ? cause.message : "这张照片读取失败，请换一张。");
     } finally {
-      setDishBusy(false);
+      upload.current = null;
+      setUploading(false);
     }
-  }, []);
+  }
 
-  return (
-    <main className="meal-shell">
-      <div className="meal-layout">
-        <header className="meal-header">
-          <Link href="/" className="quiet-link">← 离席</Link>
-          <ArtDirectionControl />
-          <div className="persona-heading">
-            <div className="scene-kicker">桌边来客</div>
-            <div className="persona-heading__name">{persona.name}</div>
-            <div className="persona-heading__latin">{persona.latin}</div>
-          </div>
-        </header>
+  function submit(value: string) {
+    if (busy || uploading || crisis) return;
+    follow.current = true;
+    void send(value, { memory, dish: photo?.dish });
+  }
 
-        <div className="meal-grid">
-          <section className="table-stage" aria-label="桌上的静物">
-            <div className="mask-seat">
-              <div className="mask-seat__object" title={persona.maskNote}>{persona.mask}</div>
-              <div className="mask-seat__note">{persona.maskNote}</div>
-            </div>
+  const latest = lines.at(-1)?.sources ?? [];
+  const opening = guest.openings[topic];
+  const quotes = [opening, ...lines.filter(line => line.mode === "live" || line.mode === "local").map(line => line.content)];
+  const bookmark = (text: string) => <button className="icon bookmark" aria-label="写入手记"
+    title="写入手记" onClick={() => save(text.slice(0, NOTE_LENGTH))}><Icon name="pin" size={16}/></button>;
 
-            <div className="dish-stage">
-              <Dish dish={dish} />
-            </div>
+  return <main className="meal-shell wrap" data-guest={guest.id}>
+    <aside className="profile">
+      <div className="profile-art">
+        <span className="number">Nº {guest.number}</span>
+        <div className="portrait"/>
+      </div>
+      <div className="byline"><h1>{guest.name}</h1><i>{guest.latin}</i>
+        <p>{guest.years} &nbsp; / &nbsp; {guest.field}</p>
+      </div>
+      <button className="shelf" onClick={() => read(latest)} aria-label="桌边书页">
+        <Icon name="book" size={21}/>
+        <span>{guest.book}<small>{guest.grounding}</small></span>
+        <Icon name="next" size={16}/>
+      </button>
+    </aside>
 
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void onPhoto(f);
-                e.target.value = "";
-              }}
-            />
-            <div className="ritual-actions">
-              <button type="button" onClick={() => fileInput.current?.click()} disabled={dishBusy} className="ritual-button">
-                {dishBusy ? "正在落到桌上…" : dish ? "换一幅静物" : "把眼前这一份放上桌"}
-              </button>
-            </div>
-
-            <div className="object-tray">
-              {memory ? (
-                <div className="object-settled">
-                  <div className="object-settled__copy">
-                    <ObjectGlyph kind={memory.key} />
-                    <span>
-                      {memory.object}
-                      {memory.label && <span className="object-settled__label">「{memory.label}」</span>}
-                    </span>
-                  </div>
-                  <button type="button" onClick={() => setMemory(null)} className="quiet-link">收回来</button>
-                </div>
-              ) : pickingMemory ? (
-                <>
-                  <div className="object-tray__label">放一件东西在桌上。不用解释它。</div>
-                  <div className="object-tray__grid">
-                    {MEMORY_OBJECTS.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => {
-                          setMemory({ key: item.key, object: item.name, label: memLabel.trim() });
-                          setPickingMemory(false);
-                          setMemLabel("");
-                        }}
-                        className="object-token"
-                      >
-                        <ObjectGlyph kind={item.key} />
-                        <span className="object-token__name">{item.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    value={memLabel}
-                    onChange={(e) => setMemLabel(e.target.value)}
-                    placeholder="想写一句就写（可以不写）"
-                    className="field-note"
-                    aria-label="记忆物件的补充说明"
-                  />
-                </>
-              ) : (
-                <button type="button" onClick={() => setPickingMemory(true)} className="ritual-button w-full">
-                  桌上还有一个空位
-                </button>
-              )}
-            </div>
-          </section>
-
-          <section className={`conversation-panel${sceneKind === "silence" ? " conversation-panel--silence" : ""}`} aria-label="桌边的谈话">
-            <div className="conversation-heading">
-              <div className="conversation-heading__title">桌边的谈话</div>
-              <div className="conversation-heading__note">可以说，也可以坐着</div>
-            </div>
-
-            <div
-              ref={scroller}
-              className="conversation-scroll"
-              aria-busy={busy}
-              onScroll={(event) => {
-                const node = event.currentTarget;
-                followConversation.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64;
-              }}
-            >
-              {messages.map((message, index) => {
-                const pending = busy && index === messages.length - 1 && !message.content;
-                const guest = message.role === "user";
-                return (
-                  <div key={`${message.role}-${index}`} className={`conversation-entry fade-up${guest ? " conversation-entry--guest" : ""}`}>
-                    <div className="conversation-entry__mark">{guest ? "你" : "他"}</div>
-                    <div className="conversation-entry__body">
-                      {pending ? (
-                        <span className="turn-waiting"><span className="turn-waiting__ember" />他在看</span>
-                      ) : message.content}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {error && <div className="error-note" role="alert">{error}</div>}
-
-            {sources.length > 0 && (
-              <div className="source-drawer">
-                <button type="button" onClick={() => setShowSources((v) => !v)} className="source-drawer__toggle" aria-expanded={showSources}>
-                  {showSources ? "收起原页" : "翻开他刚才看过的原页"}
-                </button>
-                {showSources && (
-                  <ul className="source-drawer__list">
-                    {sources.map((source, index) => (
-                      <li key={`${source.title}-${index}`} className="source-drawer__item">
-                        {source.sourcePage ? (
-                          <a href={source.sourcePage} target="_blank" rel="noreferrer">{source.author}《{source.title}》</a>
-                        ) : (
-                          <span>{source.author}《{source.title}》</span>
-                        )}
-                        <span className="source-drawer__section">
-                          {source.license === "public-domain" ? "公有领域原文" : source.license === "original-summary" ? "概念卡片" : "授权文本"} · {source.section}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            <div className="conversation-form">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send(input);
-                  }
-                }}
-                onInput={(event) => {
-                  const field = event.currentTarget;
-                  field.style.height = "auto";
-                  field.style.height = String(Math.min(field.scrollHeight, 160)) + "px";
-                }}
-                rows={2}
-                placeholder="说点什么，或者就这样坐着。"
-                className="conversation-input"
-                aria-label="对桌边来客说话"
-              />
-              <button type="button" onClick={() => void send(input)} disabled={busy || !input.trim()} className="conversation-submit">
-                落下一句
-              </button>
-              {busy && (
-                <button
-                  type="button"
-                  className="conversation-cancel"
-                  onClick={() => requestAbort.current?.abort()}
-                >
-                  先停在这里
-                </button>
-              )}
-            </div>
-            <p className="conversation-footnote">
-              这顿饭结束就结束了，不会被记下来。{crisisActive ? " 你可以先离开桌边，去找一个真实的人。" : persona.grounding !== "primary" ? ` ${persona.groundingNote}` : ""}
-            </p>
-          </section>
+    {quiet ? <section className="still">
+      <img src="/assets/window.webp" alt="窗边的书与咖啡"/>
+      <h2>在这里坐一会儿。</h2>
+      <button className="secondary" onClick={() => setQuiet(false)}>继续谈话 <Icon name="arrow"/></button>
+    </section> : <section className="conversation">
+      <div className="dialogue-head row">
+        <span>桌边谈话 <i>À table</i></span>
+        <div className="row">
+          {quotes.length > 1 && !crisis && <button className="quiet" onClick={() => openReceipt(true)}><Icon name="ticket"/>小票</button>}
+          <button className="quiet" disabled={busy || crisis} onClick={() => setQuiet(true)}><Icon name="coffee"/>静坐一会儿</button>
         </div>
       </div>
-    </main>
-  );
+      <div className="conversation-scroll" ref={log} role="log" aria-label="谈话" aria-busy={busy} onScroll={event => {
+        const el = event.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+      }}>
+        <article className="turn opening">
+          <div className="speaker"><span>{guest.short}</span>{bookmark(opening)}</div>
+          <p>{opening}</p>
+        </article>
+        {lines.map((line, i) => {
+          const mine = line.role === "user";
+          const safeToSave = line.mode !== "crisis" && lines[i + 1]?.mode !== "crisis" && (mine ? Boolean(lines[i + 1]?.mode) : Boolean(line.mode));
+          return <article className={`turn ${mine ? "mine" : ""}`} key={i}>
+            <div className="speaker"><span>{mine ? "我" : line.mode === "crisis" ? "在场" : guest.short}</span>
+              {safeToSave && bookmark(line.content)}
+            </div>
+            {line.content ? <p>{line.content}</p> : <span className="waiting" aria-label="正在回复"><b/><b/><b/></span>}
+            {!mine && <div className="margin-notes">
+              {line.sources?.length ? <button onClick={() => read(line.sources)}>
+                <Icon name="book" size={16}/>{line.sources.some(s => s.used) ? "参考书页" : "延伸阅读"} · {line.sources.length}
+              </button> : null}
+              {line.recalled ? <span>带入 {line.recalled} 条手记</span> : null}
+              {line.mode === "local" && <span>本地演练</span>}
+            </div>}
+          </article>;
+        })}
+      </div>
+      {!crisis && <div className="compose">
+        {!lines.length && !draft && !memory && !photo && <div className="starters">
+          {guest.starters.map(text => <button key={text} onClick={() => submit(text)} disabled={uploading}>{text}</button>)}
+        </div>}
+        {(error || photoError) && <p role="alert">{photoError || error}</p>}
+        <form onSubmit={event => { event.preventDefault(); submit(draft); }}>
+          {(memory || photo || uploading) && <div className="attachments">
+            {memory && <button type="button" onClick={() => setPicking(true)} title={memory.label}>
+              <Icon name="box" size={16}/>{memory.object}<Icon name="pen" size={13}/></button>}
+            {photo && <button type="button" aria-label="收起照片" title={photo.dish.note ?? "收起照片"} onClick={() => show(null)}>
+              <img src={photo.preview} alt="桌边照片"/>{photo.dish.colors.slice(0, 2).join(" · ")}<Icon name="close" size={15}/></button>}
+            {uploading && <button type="button" onClick={() => upload.current?.abort()}>正在看照片，取消</button>}
+          </div>}
+          <textarea ref={input} aria-label="你的话" rows={1} maxLength={3000} readOnly={busy}
+            value={draft} placeholder={busy ? "正在听…" : `和${guest.short}聊聊…`}
+            onChange={e => write(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                e.preventDefault();
+                submit(draft);
+              }
+            }}/>
+          <div className="tools">
+            <button type="button" onClick={() => setPicking(true)} disabled={busy}><Icon name="box"/>物件</button>
+            <input hidden type="file" ref={file} accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => {
+              const image = event.target.files?.[0];
+              if (image) void addPhoto(image);
+              event.currentTarget.value = "";
+            }}/>
+            <button type="button" disabled={uploading || busy} onClick={() => file.current?.click()}>
+              <Icon name="photo"/>照片
+            </button>
+            {busy ? <button key="stop" type="button" className="send" aria-label="停止回复" onClick={stop}><Icon name="stop"/></button>
+              : <button key="send" type="submit" className="send" aria-label="发送" disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
+          </div>
+        </form>
+      </div>}
+    </section>}
+    {picking && <Objects current={memory} onChange={item => { place(item); setPicking(false); }} onClose={() => setPicking(false)}/>}
+    {saving !== undefined && <Notebook draft={{ guest: guest.id, text: saving }} onClose={() => save(undefined)}/>}
+    {reading && <Reading guest={guest} sources={reading} onClose={() => read(undefined)}/>}
+    {receipt && <Receipt guest={guest} quotes={quotes} onClose={() => openReceipt(false)}/>}
+  </main>;
 }

@@ -4,6 +4,7 @@ node_modules
 .next
 .next-visual*/
 .visual-regression/
+.performance-audit/
 out
 .env
 .env.local

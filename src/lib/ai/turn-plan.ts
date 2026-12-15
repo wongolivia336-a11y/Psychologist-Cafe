@@ -57,10 +57,8 @@ export function normalizeTurnPlan(input: unknown, sourceCount: number): TurnPlan
 
   return {
     ...result.data,
-    sourceRefs: result.data.sourceRefs.filter((ref) => {
-      const index = Number(ref);
-      return Number.isInteger(index) && index > 0 && index <= sourceCount;
-    }),
+    sourceRefs: [...new Set(result.data.sourceRefs)].filter(ref =>
+      /^[1-9]\d*$/.test(ref) && Number(ref) <= sourceCount),
   };
 }
 
@@ -69,23 +67,4 @@ export function renderTurnPlan(plan: TurnPlan): string {
   if (parts.length) return parts.join("\n\n");
   if (plan.kind === "silence") return "（他没有急着回答。桌面保持安静。）";
   return FALLBACK_TURN.observation ?? "";
-}
-
-/** Local preview mode keeps the scene explorable without pretending a model is present. */
-export function mockTurn(lastUserMessage: string): TurnPlan {
-  if (/沉默|不说|安静|不用回答/.test(lastUserMessage)) {
-    return {
-      kind: "silence",
-      observation: null,
-      question: null,
-      pause: "long",
-      sourceRefs: [],
-      spatialCue: "light",
-    };
-  }
-
-  return {
-    ...FALLBACK_TURN,
-    spatialCue: lastUserMessage.trim() ? "object" : "paper",
-  };
 }

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CorpusIndex, IndexedChunk, Retrieved } from "./types";
 import { bm25Search } from "./bm25";
-import { cosine, embedQuery, embeddingsEnabled } from "./embeddings";
+import { cosine, embedQuery, embeddingsEnabled, EMBED_MODEL } from "./embeddings";
 import { expandQuery } from "./expand";
 
 let cached: CorpusIndex | null = null;
@@ -69,6 +69,7 @@ function rrf(
 }
 
 export type RetrieveOptions = {
+  signal?: AbortSignal;
   /** 只在这些哲学家的语料里检索。空/未传 = 全部。 */
   philosophers?: string[];
   topK?: number;
@@ -103,12 +104,12 @@ export async function retrieve(
   ];
 
   // 第二路：向量（可选）
-  if (embeddingsEnabled() && index.embedModel) {
-    const qvec = await embedQuery(query);
+  if (embeddingsEnabled() && index.embedModel === EMBED_MODEL) {
+    const qvec = await embedQuery(query, opts.signal);
     if (qvec) {
       const pool = filter ? index.chunks.filter(filter) : index.chunks;
       const scored = pool
-        .filter((c) => c.vec?.length)
+        .filter((c) => c.vec?.length === qvec.length)
         .map((c) => ({ chunk: c, score: cosine(qvec, c.vec!) }))
         .sort((a, b) => b.score - a.score)
         .slice(0, candidates);

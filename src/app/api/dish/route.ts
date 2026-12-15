@@ -58,16 +58,9 @@ export async function POST(req: NextRequest) {
     }
     const { imageBase64, mediaType } = parsedRequest.data;
 
-    // Mock 路径不调用外部模型，不消耗付费额度。
+    // The browser can still sample the actual photo's palette without a vision model.
     if (!process.env.ANTHROPIC_API_KEY) {
-      return Response.json({
-        items: ["一组未命名的轮廓", "一处浅色反光"],
-        colors: ["冷灰", "浅青"],
-        palette: ["#87989c", "#d7dfdc"],
-        temperature: "不确定",
-        vessel: "浅口器皿",
-        note: "预览模式暂未调用视觉模型，先留下一张中性的静物草图。",
-      });
+      return Response.json({ local: true });
     }
 
     // 视觉调用是最贵的一步，限流紧一档
@@ -93,7 +86,7 @@ export async function POST(req: NextRequest) {
           ],
         },
       ],
-    });
+    }, { signal: req.signal });
 
     const text = res.content
       .filter((b): b is { type: "text"; text: string; citations: null } => b.type === "text")
@@ -116,7 +109,7 @@ export async function POST(req: NextRequest) {
 
     return Response.json(parsedResponse.data);
   } catch (err) {
-    console.error("[/api/dish]", err);
+    console.error("[/api/dish]", err instanceof Error ? err.name : "failed");
     return Response.json(
       { error: "这张静物暂时没有显影。请稍后再试。" },
       { status: 500 },

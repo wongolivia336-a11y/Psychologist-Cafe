@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   // Regression runs can isolate Next's transient output from another local server.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // 语料索引在构建期由 `npm run index` 生成，运行时由 /api/chat 用 fs 读取。

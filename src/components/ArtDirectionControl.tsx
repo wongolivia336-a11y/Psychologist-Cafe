@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { APPEARANCE_KEY, DEFAULT_APPEARANCE, applyAppearance, readAppearance, type AppearancePreferences } from "@/lib/appearance";
 
 export default function ArtDirectionControl() {
@@ -57,11 +58,11 @@ export default function ArtDirectionControl() {
     if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
   }}>
     <button ref={trigger} type="button" className="appearance-trigger" aria-expanded={open} aria-controls="appearance-panel"
-      onClick={() => setOpen(v => !v)}>外观</button>
+      aria-label="外观" title="外观" onClick={() => setOpen(v => !v)}><Icon name="sun" size={21}/></button>
     <div ref={panel} id="appearance-panel" className="appearance-panel" inert={!open} data-open={open} aria-label="外观设置">
       <div className="appearance-title"><span>光线与色调</span><button type="button" aria-label="关闭外观设置" onClick={() => { setOpen(false); trigger.current?.focus(); }}>关闭</button></div>
       {choices("theme", "明暗模式", [["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"]])}
-      {choices("direction", "视觉方向", [["gallery", "画廊"], ["mineral", "矿物"], ["nocturnal", "夜色"]])}
+      {choices("direction", "纸张色调", [["gallery", "米白"], ["mineral", "青瓷"], ["nocturnal", "雾蓝"]])}
       <label className="appearance-range">暗度 <span>{preferences.brightness < 92 ? "偏暗" : preferences.brightness > 106 ? "偏亮" : "平衡"}</span>
         <input aria-label="调整场景暗度" type="range" min="72" max="116" value={preferences.brightness} onChange={e => change({ brightness: Number(e.target.value) })} /></label>
       <label className="appearance-range">色彩浓度 <span>{preferences.chroma < 34 ? "淡" : preferences.chroma > 66 ? "浓" : "适中"}</span>

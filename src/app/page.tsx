@@ -1,93 +1,72 @@
+"use client";
+
 import Link from "next/link";
-import { PERSONAS } from "@/lib/personas";
-import ArtDirectionControl from "@/components/ArtDirectionControl";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { guests } from "@/lib/guests";
+import { Icon } from "@/components/Icon";
 
-/**
- * 大堂是一个固定机位的夜间静物场景。
- * 桌子是入口，文字只负责给用户一条安静的方向感。
- */
+function Clock() {
+  const [now, setNow] = useState<Date>();
+  useEffect(() => {
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const hour = now?.getHours() ?? 12;
+  const greeting = hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  return <div className="clock">
+    <Icon name={hour >= 18 || hour < 5 ? "moon" : "sun"} size={19}/>
+    {now ? <>{greeting}<span/><time>{now.toTimeString().slice(0, 5)}</time></> : "欢迎光临"}
+  </div>;
+}
+
 export default function Lobby() {
-  return (
-    <main className="lobby-shell">
-      <div className="cafe-room" aria-hidden="true">
-        <div className="room-window" />
+  const router = useRouter();
+  const [topic, setTopic] = useState(0);
+  function seat(id: string) {
+    return `/table/${id}${topic ? "?topic=" + topic : ""}`;
+  }
+
+  return <main className="lobby-shell">
+    <section className="hero">
+      <img className="window" src="/assets/window.webp" fetchPriority="high" alt="夕阳下的塞纳河，窗边留着一张空椅，桌上摊着书和一杯咖啡。" />
+      <div className="wrap">
+        <Clock />
+        <h1>今天，和谁同桌？</h1>
+        <p>带上你的一餐，和一位哲学家聊聊天。</p>
+        <button className="primary random-seat" onClick={() => router.push(seat(guests[Math.floor(Math.random() * guests.length)].id))}>
+          <Icon name="shuffle" size={18}/>随机入座
+        </button>
       </div>
-
-      <header className="lobby-header">
-        <div className="lobby-header__top">
-          <div className="scene-kicker">Cold geometry · study in presence</div>
-          <ArtDirectionControl />
-        </div>
-        <h1>在场</h1>
-        <p>
-          给独自吃饭的人，一顿有人在场的饭。
-          <br />
-          选一张亮着灯的桌子坐下。
-        </p>
-      </header>
-
-      <section className="lobby-stage" aria-label="咖啡馆里的桌子">
-        <div className="lobby-tables">
-          {PERSONAS.map((persona) => {
-            const style = {
-              left: `${persona.table.x}%`,
-              top: `${persona.table.y}%`,
-            } as const;
-
-            const content = (
-              <>
-                <span className="table-node__flame" aria-hidden="true" />
-                <span className="table-node__surface" aria-hidden="true" />
-                <span className="table-node__name">
-                  {persona.unlocked ? persona.name : "空桌"}
-                </span>
-                <span className="table-node__meta">
-                  {persona.unlocked ? persona.latin : "灯还没有亮起"}
-                </span>
-              </>
-            );
-
-            return persona.unlocked ? (
-              <Link
-                key={persona.id}
-                href={`/table/${persona.id}`}
-                style={style}
-                className="table-node is-lit"
-                title={persona.tagline}
-              >
-                {content}
-              </Link>
-            ) : (
-              <div
-                key={persona.id}
-                style={style}
-                className="table-node table-node--closed"
-                aria-disabled="true"
-                title="这张桌子的灯还没有亮起"
-              >
-                {content}
-              </div>
-            );
-          })}
-        </div>
-
-        <p className="stage-caption">
-          这里没有菜单，也没有需要完成的事情。
-          <br />
-          只要坐下来，桌子就会在这里。
-        </p>
-      </section>
-
-      <footer className="lobby-footer">
-        <p>
-          这不是心理咨询，也不是诊疗工具。这里不记录你吃了什么，也不会统计你来过几次。
-        </p>
-        <p>
-          <Link href="/notice" className="quiet-link">成年确认与知情说明</Link>
-          <br />
-          如果你正处在危险中，请联系当地的紧急支持渠道。
-        </p>
-      </footer>
-    </main>
-  );
+    </section>
+    <section className="wrap menu" aria-labelledby="guests">
+      <div className="menu-head">
+        <h2 id="guests">今日在座</h2>
+        <i>Les philosophes</i>
+        <span/>
+        <button className="quiet" onClick={() => setTopic((topic + 1) % guests[0].topics.length)}>
+          <Icon name="reload" size={16}/>换个话题
+        </button>
+      </div>
+      <div className="tables" aria-live="polite">
+        {guests.map(guest => <Link className="seat" key={guest.id} data-guest={guest.id} href={seat(guest.id)}>
+          <div className="print">
+            <span className="number">Nº {guest.number}</span>
+            <span className="enter"><Icon name="next" size={19}/></span>
+            <div className="portrait" aria-hidden="true"/>
+          </div>
+          <div className="identity">
+            <h3>{guest.name}</h3>
+            <i>{guest.latin}</i>
+            <p key={topic}>{guest.topics[topic]}</p>
+          </div>
+        </Link>)}
+      </div>
+    </section>
+    <footer className="wrap lobby-footer">
+      <span>在场 &nbsp; · &nbsp; Philosopher’s Café</span>
+      <Link href="/notice">关于在场与隐私 <Icon name="next" size={14}/></Link>
+    </footer>
+  </main>;
 }

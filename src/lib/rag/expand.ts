@@ -25,6 +25,11 @@ const ZH_TO_DE: LangMap = {
   尝: ["Empfindung", "sinnlich", "Qualität"],
   味道: ["Empfindung", "sinnlich", "Qualität"],
   颜色: ["Farbe", "Qualität", "sinnlich"],
+  光线: ["Farbe", "Erscheinung", "Wahrnehmung"],
+  窗外: ["Wahrnehmung", "Erscheinung"],
+  咖啡: ["Empfindung", "sinnlich"],
+  走神: ["Aufmerksamkeit", "Interesse"],
+  悬置: ["Urteil", "Urtheil", "Wahrnehmung"],
 
   // 意识与体验
   意识: ["Bewußtsein", "Bewusstsein", "bewußt"],
