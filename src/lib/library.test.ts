@@ -78,6 +78,24 @@ describe("library", () => {
   ])("matches free input %s", (text, expected) => {
     expect(rankConcepts(cards, text)[0]?.section).toBe(expected);
   });
+  it.each([
+    "早上我又泡了两杯咖啡",
+    "一个人住以后做饭总做两人份",
+    "分开三个月了，我端上桌的还是两副碗筷",
+    "This morning, I made coffee for two again.",
+  ])("retrieves a changed routine from spoken input %s", async text => {
+    const section = "习惯身体与当下身体";
+    expect(rankConcepts(cards, text)[0]?.section).toBe(section);
+    const input = { ...question(text), voice: true };
+    const read = () => readForTurn(reader, input, AbortSignal.timeout(5000), true);
+    expect((await read())[0]?.section).toBe(section);
+    input.messages.push({ role: "user", content: "还有别的例子吗" });
+    expect((await read())[0]?.section).toBe(section);
+  });
+  it("does not infer a changed routine from a pair of drinks", () => {
+    expect(rankConcepts(cards, "两杯去咖啡因的咖啡")[0]?.section).toBe("去咖啡因的咖啡");
+    expect(rankConcepts(cards, "两份沙拉").some(c => c.section === "习惯身体与当下身体")).toBe(false);
+  });
   it("switches topics instead of following a stale suggestion", async () => {
     const input = question(cards.find(c => c.section === "意向性")!.question);
     input.messages.push({ role: "user", content: "具体说说" }, { role: "user", content: "那镜像阶段呢？" });

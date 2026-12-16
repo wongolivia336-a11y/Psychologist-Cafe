@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { opening, type Guest } from "@/lib/guests";
+import type { Guest } from "@/lib/guests";
+import { CallTranscript } from "./CallTranscript";
+import type { Line } from "./useConversation";
 import { voiceIds, voices, type Voice } from "@/lib/voice/voices";
 import { Icon } from "./Icon";
 import { InkTide } from "./InkTide";
@@ -54,16 +56,15 @@ export function MiniCall({ call }: { call: Call }) {
   </div>;
 }
 
-export function CallView({ call, guest, keyboard, error }: {
+export function CallView({ call, lines, guest, keyboard, error }: {
+  lines: Line[];
   call: Call; guest: Guest; keyboard: () => void; error: string;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
-  const caption = useRef<HTMLParagraphElement>(null);
   const down = useRef<{ y: number; t: number; pointer: number } | null>(null);
   const speaking = call.phase === "speaking" || call.phase === "thinking";
   const failed = call.phase === "error";
   const { minimize } = call;
-  const words = call.error || call.phrase || call.reply || call.heard || opening[guest.id].join("");
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
     function escape(event: KeyboardEvent) {
@@ -72,10 +73,6 @@ export function CallView({ call, guest, keyboard, error }: {
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, [minimize]);
-  useEffect(() => {
-    const el = caption.current!;
-    el.scrollTop = call.phase === "listening" && call.reply ? 0 : el.scrollHeight;
-  }, [words, call.phase, call.reply]);
 
   function release(e: PointerEvent<HTMLDivElement>) {
     const grip = down.current;
@@ -99,7 +96,7 @@ export function CallView({ call, guest, keyboard, error }: {
 
   return <div className="call-sheet" role="dialog" aria-modal="true" aria-label="语音通话" tabIndex={-1}
     ref={sheet} data-phase={call.phase} onPointerDown={e => {
-      if (!e.isPrimary || e.button || (e.target as Element).closest("button,.subtitle,.pick-voice")) return;
+      if (!e.isPrimary || e.button || (e.target as Element).closest("button,.call-log,.pick-voice")) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       down.current = { y: e.clientY, t: e.timeStamp, pointer: e.pointerId };
     }} onPointerMove={e => {
@@ -114,17 +111,18 @@ export function CallView({ call, guest, keyboard, error }: {
         <span className="grip"/>
         <Timer since={call.since}/>
       </div>
-      <img className="call-print" src={"/assets/cafe/" + (guest.id === "all" ? "beauvoir" : guest.id) + ".webp"} alt="" draggable={false}/>
+      {guest.id === "all"
+        ? <img className="call-still" src="/assets/cafe/coffee.webp" alt="" draggable={false}/>
+        : <img className="call-print" src={"/assets/cafe/" + guest.id + ".webp"} alt="" draggable={false}/>}
     </div>
     <div className="call-paper">
       <div className="voice-byline"><i>{guest.latin}</i><span role="status">{status(call)}</span></div>
-      <div className="subtitles">
-        {call.reply && call.heard && <div className="previous">{call.heard}</div>}
-        <p className="subtitle" ref={caption} data-long={words.length > 31} aria-live="polite">{words}</p>
-        {call.phase === "loading" && <small>首次使用会加载约 42 MB 的中文语音包</small>}
-        {error && !failed && !call.pending && call.heard && !call.reply && <small>{error}</small>}
-        {call.noAudio && <small role="alert">声音没放出来，可以点下方重播。</small>}
-      </div>
+      {call.meter ? <CallTranscript call={call} lines={lines} guest={guest} error={error}/>
+        : <div className="subtitles">
+          {failed && <p role="alert">{call.error}</p>}
+          {call.phase === "loading" && <small>首次使用会加载约 42 MB 的中文语音包</small>}
+        </div>}
+      {call.noAudio && <small role="alert">声音没放出来，可以点下方重播。</small>}
       <InkTide call={call}/>
       <div className="voice-strip">
         {call.meter && <>

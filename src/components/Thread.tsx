@@ -10,7 +10,7 @@ import { Notebook } from "./Notebook";
 import { Reading } from "./Reading";
 import { Receipt } from "./Receipt";
 
-export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boolean; pauseAudio: boolean }) {
+export function Thread({ lines, pending, busy, pauseAudio }: { lines: Line[]; pending: string; busy: boolean; pauseAudio: boolean }) {
   const playback = usePlayback();
   useEffect(() => { if (pauseAudio || busy) playback.stop(); }, [pauseAudio, busy]);
   const [saving, save] = useState<{ guest: GuestId; text: string }>();
@@ -21,11 +21,11 @@ export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boole
 
   useEffect(() => {
     const el = log.current;
-    if (el && (follow.current || !lines.at(-1)?.content)) {
+    if (el && follow.current) {
       follow.current = true;
       el.scrollTop = el.scrollHeight;
     }
-  }, [lines]);
+  }, [lines, pending]);
 
   return <>
     <div className="thread" ref={log} role="log" aria-label="对话" aria-busy={busy} onScroll={event => {
@@ -45,7 +45,8 @@ export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boole
             <Icon name="pin" size={16}/>
           </button>;
           return mine ? <article className="question" key={i}>
-            <h2>{line.content}</h2>{bookmark}
+            <div className="author">你</div>
+            <div className="own-line">{bookmark}<h2 className="bubble mine">{line.content}</h2></div>
           </article> : <article className="answer" key={i}>
             <div className="byline">
               <Mark/>{personal ? "在场" : guest.short}
@@ -53,7 +54,7 @@ export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boole
               {mode === "fallback" && <span>模型暂不可用 · 本地知识库</span>}
               {line.recalled ? <span>带入 {line.recalled} 条手记</span> : null}
             </div>
-            {line.content ? <p>{line.content}</p> : <span className="waiting" aria-label="正在回复"><b/><b/><b/></span>}
+            {line.content ? <p className="bubble theirs">{line.content}</p> : <span className="waiting bubble theirs" role="status" aria-label="正在回复"><b/><b/><b/></span>}
             {mode && !personal && <div className="answer-tools">
               {sources?.length ? <button className="source-link" onClick={() => read(sources)} aria-label="查看参考资料">
                 <Icon name="book" size={16}/><span>{cited ? cited.author + " · " + cited.section : "延伸阅读"}</span>
@@ -69,6 +70,10 @@ export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boole
             </div>}
           </article>;
         })}
+        {pending && <article className="question" aria-label="正在转写">
+          <div className="author">你</div>
+          <p className="bubble mine transcribing">{pending}</p>
+        </article>}
         {playback.issue && <p role="alert">{playback.issue}</p>}
       </div>
     </div>
