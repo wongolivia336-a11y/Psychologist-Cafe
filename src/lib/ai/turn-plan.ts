@@ -62,9 +62,10 @@ export function normalizeTurnPlan(input: unknown, sourceCount: number): TurnPlan
   };
 }
 
-export function renderTurnPlan(plan: TurnPlan): string {
+export function renderTurnPlan(plan: TurnPlan, en = false): string {
   const parts = [plan.observation, plan.question].filter((part): part is string => Boolean(part?.trim()));
   if (parts.length) return parts.join("\n\n");
+  if (en) return plan.kind === "silence" ? "(We sit quietly for a moment.)" : "Let’s pause here for a moment.";
   if (plan.kind === "silence") return "（他没有急着回答。桌面保持安静。）";
   return FALLBACK_TURN.observation ?? "";
 }

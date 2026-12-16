@@ -44,9 +44,34 @@ export function watchNotebook(refresh: () => void) {
 }
 
 // Search before transmission. Ignore single characters and commonplace conversation fillers.
-const filler = new Set(["今天", "昨天", "现在", "还是", "就是", "有点", "这个", "那个", "觉得", "我们", "记得", "喜欢", "以前", "我想", "想起", "我的", "你的", "我在"]);
+const filler = new Set([
+  "actually", "correction", "next", "yours", "their", "them", "today", "back", "again", "my", "we",
+  "me", "you", "your", "what", "did", "do", "does", "can", "please", "want", "remember",
+  "about", "have", "said", "tell", "told", "called", "name", "which", "her", "his", "she",
+  "he", "know", "would", "like", "really", "think", "still", "had", "just", "there", "yesterday",
+  "last", "time", "talk", "say", "when", "who", "something", "feel", "often", "how", "much",
+  "because", "could", "it", "very", "where", "so", "今天", "昨天", "现在", "还是", "就是",
+  "有点", "这个", "那个", "觉得", "我们", "记得", "喜欢", "以前", "我想", "想起", "我的",
+  "你的", "我在",
+]);
+const sharedTerms = Object.entries({
+  咖啡: "coffee", 钥匙: "key", 猫: "cat", 狗: "dog", 钢琴: "piano", 外婆: "grandmother",
+  花园: "garden", 书店: "bookstore", 妹妹: "sister", 地铁: "subway", 车站: "station", 房租: "rent",
+  工作室: "studio", 母亲: "mother", 妈妈: "mother", 父亲: "father", 爸爸: "father", 哥哥: "brother",
+  姐姐: "sister", 厨房: "kitchen", 搬家: "moving", 退休: "retirement", 论文: "thesis",
+  小提琴: "violin", 室友: "roommate", 夜班: "shift", 晚班: "shift",
+});
+
 function terms(text: string) {
-  return new Set(tokenize(text).filter(t => t.length > 1 && !filler.has(t) && !/^[我你他她的了在是有]|[的了是]$/.test(t)));
+  const folded = text.toLowerCase().replace(/[’']/g, " ")
+    .replace(/\b(?:mum|mom)\b/g, "mother").replace(/\bdad\b/g, "father")
+    .replace(/\b(?:gran|grandma)\b/g, "grandmother").replace(/\bbookshop\b/g, "bookstore");
+  const words = tokenize(folded);
+  // Concrete nouns can survive a language change. Never translate the note itself.
+  for (const [zh, en] of sharedTerms) {
+    if (text.includes(zh)) words.push(en);
+  }
+  return new Set(words.filter(t => t.length > 1 && !filler.has(t) && !/^[我你他她的了在是有]|[的了是]$/.test(t)));
 }
 
 const overlap = (left: Set<string>, right: Set<string>) => [...left].filter(t => right.has(t));
@@ -61,8 +86,11 @@ function features(note: Note) {
 }
 
 export function recallNotes(notes: Note[], guest: GuestId, text: string) {
+  // An explicit correction supplies fresh evidence. Keep the saved entry
+  // intact, but do not put the obsolete version in the correction prompt.
+  if (/^(?:correction\b|i meant\b|let me correct|更正|我?说错了|纠正一下)/i.test(text.trim())) return [];
   const query = terms(text);
-  if (!text.trim() || /(?:别|不要|不必|不用|别再)(?:再)?(?:提|记|回忆|翻|使用|带上)|忘了上次|不聊之前/.test(text)) return [];
+  if (!text.trim() || /don[’\x27]t (?:use|bring|recall|mention)|do not (?:use|bring|mention)|forget (?:that|our|the)|new topic|start (?:over|fresh)|(?:别|不要|不必|不用|别再)(?:再)?(?:提|记|回忆|翻|使用|带上)|忘了上次|不聊之前/i.test(text)) return [];
   const themes = topics(text);
   const scoped = notes.filter(n => n.guest === guest);
   const frequency = new Map<string, number>();
@@ -79,7 +107,7 @@ export function recallNotes(notes: Note[], guest: GuestId, text: string) {
       || shared.some(t => !generic.has(t) && recurringTheme(note.text, t));
     return { note, score: exact + (supported ? semantic : 0) };
   }).sort((a, b) => b.score - a.score || b.note.savedAt - a.note.savedAt);
-  const broad = /^(?:你)?(?:还记得吗|我的手记|(?:还记得)?(?:上次|之前|那天)(?:我|我们)?(?:说|聊)(?:的|了|过)?(?:话|什么|什么内容)?吗?)[呢啊？?。\s]*$/.test(text.trim());
+  const broad = /^(?:what did (?:i|we) (?:say|talk about)(?: last time)?|do you remember|what[’\x27]s in my notes)[?.!]?$/i.test(text.trim()) || /^(?:你)?(?:还记得吗|我的手记|(?:还记得)?(?:上次|之前|那天)(?:我|我们)?(?:说|聊)(?:的|了|过)?(?:话|什么|什么内容)?吗?)[呢啊？?。\s]*$/.test(text.trim());
   const seen = new Set<string>();
   const output: Note[] = [];
   for (const { note, score } of ranked) {
@@ -95,6 +123,8 @@ export function recallNotes(notes: Note[], guest: GuestId, text: string) {
 // An explicit imperative saves the user's words locally. Questions, quotes and casual
 // mentions of remembering do not cause writes. Preserve the existing notebook controls.
 export function rememberRequest(text: string) {
+  const explicit = text.trim().match(/^(?:please )?(?:remember(?: that)?|save (?:this )?to (?:my )?notes|make a note)[,:，\s]+([\s\S]+)$/i);
+  if (explicit && !/[?？]$/.test(text.trim())) return explicit[1].trim() || undefined;
   const match = text.trim().match(/^(?:请|麻烦你)?(?:帮我)?(?:记住|记下|写进手记|存入手记)[，,:：\s]+([\s\S]+)$/);
   return match?.[1]?.trim() || undefined;
 }

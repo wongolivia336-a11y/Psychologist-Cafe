@@ -20,8 +20,8 @@ const vocabulary: Record<string, string> = {
   discovery: "才明白 才发现 才知道 想明白 想清楚 理清 思路 想说 要说 想法 思绪",
   routine: "顺手 不知不觉 自动 不经意 不由自主 不假思索 下意识 无意识 肌肉记忆 本能 闭着眼 条件反射 没反应过来 自己就",
   motion: "伸手 手指 手上 手心 手腕 脚步 脚下 双脚 身体 掏出 摸到 按下 盲打 转弯 骑车 弹琴 弹那 握住 拐进 钥匙 门禁 工牌",
-  setting: "两杯 两只杯 两个杯 第二只杯 两份 两副 两双 一双筷 一副碗 两人份 两个人的份 留饭 留座 coffeefortwo breakfastfortwo",
-  changed: "搬走 搬出 分开 分手 离开 去世 不在了 一个人住 只有我 只剩我 独居 还是会 依然 仍然 又冲 又泡 又煮 又做 又摆 又拿 又倒 又多 照旧 习惯性 again",
+  setting: "两杯 两只杯 两个杯 第二只杯 两份 两副 两双 一双筷 一副碗 两人份 两个人的份 留饭 留座",
+  changed: "搬走 搬出 分开 分手 离开 去世 不在了 一个人住 只有我 只剩我 独居 还是会 依然 仍然 又冲 又泡 又煮 又做 又摆 又拿 又倒 又多 照旧 习惯性",
   home: "回家 搬家 离家 老家 新家 故乡 住处 旧居 家乡 出租屋 租房 老房子 老街",
   navigation: "远近 远了 近了 更近 更远 绕路 车站 路口 回去 认路 迷路 方向 走错 地图 公里",
   tactile: "握手 握住 皮肤 掌心 触摸 触碰 碰到 摸到 相碰 抚摸 拥抱 牵手 温度 手背",
@@ -41,8 +41,48 @@ const vocabulary: Record<string, string> = {
 
 const groups = Object.entries(vocabulary).map(([key, words]) => [key, words.split(" ")] as const);
 
+// Both the notebook and concept matcher use these cues. Match whole words
+// before scoring combinations, so "rest" never matches "interest".
+const english: Record<string, RegExp> = {
+  rest: /\b(resting|rest|relax(?:ing)?|doing nothing|taking it easy|lie in|slept in|lazy)\b/i,
+  holiday: /\b(weekends?|sundays?|saturdays?|days? off|vacation|holidays?)\b/i,
+  obligation: /\b(supposed to|have to|must|productive|productivity|performance review|obligation)\b/i,
+  guilt: /\b(guilt|guilty|ashamed|wasted (?:the|my) day|wasting time|feel bad)\b/i,
+  work: /\b(workplace|office|colleagues?|boss|my job|coworkers?|working late)\b/i,
+  social: /\b(classmates?|group chat|followers|posted|social media)\b/i,
+  judgment: /\b(judged|approval|validation|praise|disappoint|please everyone|let them down)\b/i,
+  image: /\b(mirror|selfie|photos?|photographs?|reflection|portrait)\b/i,
+  alien: /\b(a stranger|unfamiliar|recognize myself|recognise myself|someone else)\b/i,
+  reach: /\b(wanted|longed for|saved up|chasing|dreamed of)\b/i,
+  acquired: /\b(got it|finally|won|arrived|achieved|promoted)\b/i,
+  loss: /\b(bored|empty|lost interest|no longer care|nothing left)\b/i,
+  unsaid: /\b(unspoken|kept quiet|stopped myself|said nothing|never mind)\b/i,
+  writing: /\b(journal|diary|draft|writing|wrote it down)\b/i,
+  discovery: /\b(realised|realized|found out|figured out|understood)\b/i,
+  routine: /\b(by habit|out of habit|automatically|muscle memory|without thinking|by instinct)\b/i,
+  motion: /\b(fingers?|wrists?|hands|reached|reaching|grasped|footsteps|typing)\b/i,
+  setting: /\b(two cups|two mugs|second cup|coffee for two|breakfast for two|two plates)\b/i,
+  changed: /\b(moved out|left me|again|broke up|split up|passed away|live alone|still)\b/i,
+  home: /\b(moved house|old neighbourhood|hometown|way home|walk home|old apartment)\b/i,
+  navigation: /\b(blocks away|route|shortcut|turn left|got lost|directions)\b/i,
+  tactile: /\b(touch(?:ed|ing)?|skin|palm|holding hands|warm mug)\b/i,
+  sound: /\b(hear|heard|sound|noise|loud|voice|ringing)\b/i,
+  color: /\b(colou?rs?|smell|bright|scent|aroma|sunlight)\b/i,
+  music: /\b(melody|music|song|last note|chord|tune|rhythm)\b/i,
+  duration: /\b(ended|stopped|lingers?|next moment|still|faded)\b/i,
+  attention: /\b(noticed|focus|attention|distracted|tuned out)\b/i,
+  perspective: /\b(hidden side|different angle|back of the cup|viewpoint)\b/i,
+  absent: /\b(missing someone|miss (?:her|him|them|my)|absent friend|far away)\b/i,
+  language: /\b(same word|same sentence|meaning|misunderstanding)\b/i,
+  belief: /\b(nobody believes|we all know|pretending|know better)\b/i,
+  ritual: /\b(go along|play along|going through the motions|every day|ritual)\b/i,
+  movie: /\b(movies?|cinema|sitcom|laugh track|canned laughter|films?)\b/i,
+  product: /\b(decaf|decaffeinated|sugar.free|fat.free|alcohol.free)\b/i,
+};
+
 export function topics(text: string) {
-  return new Set(groups.filter(([, words]) => words.some(word => text.includes(word))).map(([key]) => key));
+  return new Set(groups.filter(([key, words]) => words.some(word => text.includes(word)) ||
+    english[key]?.test(text)).map(([key]) => key));
 }
 
 export function recurringTheme(text: string, topic: string) {

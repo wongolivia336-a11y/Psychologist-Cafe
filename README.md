@@ -6,7 +6,7 @@
 
 [《两杯咖啡》英文配音演示 · 27 秒](docs/Deux-Cafes.mp4) · [线上咖啡馆](https://psychologist-cafe.vercel.app/) · [项目架构](docs/ARCHITECTURE.md) · [评测方法](docs/VERIFICATION.md) · [设计与插画](docs/DESIGN_SYSTEM.md)
 
-首次入席面对波伏瓦。拖动桌沿、横滑触控板、按左右方向键或点击席位都能换人。点姓名可直接切换到「全部视角」。点声纹键开始语音通话，停顿后自动发送。下拉可一边打字一边通话，点小声纹回到通话页。只想听写到草稿时，从加号菜单选择「听写」。随机问题来自知识库，可编辑、换题或撤回，按 Enter 或点箭头发送。知识库中有 30 条中文概念札记和 2,663 段可检索的德文原著。每条札记配一个问题、一段解释和两个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
+首次入席面对波伏瓦。拖动桌沿、横滑触控板、按左右方向键或点击席位都能换人。点姓名可直接切换到「全部视角」。点声纹键开始语音通话，停顿后自动发送。下拉可一边打字一边通话，点小声纹回到通话页。只想听写到草稿时，从加号菜单选择「听写」。随机问题来自知识库，可编辑、换题或撤回，按 Enter 或点箭头发送。知识库中有 30 条中英双语概念札记和 2,663 段可检索的胡塞尔德文原著。另四位作者的 13 部书、研讨班或文章提供 21 处双语章节导读，13 处附有可核对的英文短引。每条札记配一个问题、一段解释和两个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
 
 | 视角 | 谈话的线索 | 资料 |
 | --- | --- | --- |
@@ -16,9 +16,15 @@
 | 齐泽克 | 从商品、电影和玩笑里找出矛盾 | 享受的命令、犬儒与幻想等中文札记 |
 | 梅洛-庞蒂 | 从动作、质感与习惯谈起 | 身体图式、生活空间与触觉等中文札记 |
 
+## 中英切换
+
+导航里的 EN 和中文切换开场、随机问题、检索结果、下一轮回答和语音。英文首页 `/en` 可直接分享，中文可用 `/?lang=zh`，指定席位可用 `/table/lacan?lang=en`。切换保留当前席位、草稿和对话原文。通话在接通时选定识别语言，结束后可切换。
+
+点击知识库的「原著」或 Works 可以按作者、书名和概念检索。[阅读位置和版本链接](src/lib/works.ts) 独立于[英文札记](src/lib/english-notes.ts)。短引按英文版本逐字展示，中文和英文导读均为编辑撰写。出版年份用于定位作品，研讨班按讲授时期标示。德文全文检索仍使用两卷《逻辑研究》的 OCR，章节编号由扫描文本推断。
+
 ## 开发
 
-`npm run speech` 校验并打包 [Vosk 中文小模型](https://alphacephei.com/vosk/models)（vosk-model-small-cn-0.22，Apache 2.0），首次构建需要联网。Windows 使用系统 tar，Linux 需要 unzip 和 tar。`npm run build` 会自动尝试准备模型，下载失败时仍可使用支持语音识别的浏览器。部署时需 HTTPS 或本机回环地址才可录音。
+`npm run speech` 校验并打包 [Vosk 中英文模型](https://alphacephei.com/vosk/models)（vosk-model-small-cn-0.22 和 vosk-model-small-en-us-0.15），首次构建需要联网。Windows 使用系统 tar，Linux 需要 unzip 和 tar。`npm run build` 会自动尝试准备模型，下载失败时仍可使用支持语音识别的浏览器。部署时需 HTTPS 或本机回环地址才可录音。
 
 建议使用 Node.js 22.13 或更新版本。请在支持标准文件链接语义的本地卷上运行 Next.js 构建。
 
@@ -35,9 +41,9 @@ npm run dev
 
 《两杯咖啡》使用项目原画、界面元素和预先编排的双语字幕。英文对白由 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_0.html) 的 Michael 和 Heart 配音。网页通话默认使用普通话。
 
-装好 [uv](https://docs.astral.sh/uv/) 后，用 `npm run cafe` 一起启动网页和本机中文语音，打开 [127.0.0.1:3237](http://127.0.0.1:3237/)。首次启动会下载并校验 [VITS](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 和 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 模型，缓存在 `data/tts`。想单独启动合成服务时运行 `npm run voice`，并给 Next.js 设置 `CAFE_TTS_PORT=18338`。
+装好 [uv](https://docs.astral.sh/uv/) 后，用 `npm run cafe` 一起启动网页和本机双语语音，打开 [127.0.0.1:3237](http://127.0.0.1:3237/)。首次启动会下载并校验 [VITS](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 和 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 模型，缓存在 `data/tts`。想单独启动合成服务时运行 `npm run voice`，并给 Next.js 设置 `CAFE_TTS_PORT=18338`。
 
-点「＋」里的「试听声线」为每个席位选声音，试听无需麦克风。点「语音聊」接通后会听到一句问候，等显示「在听」再说话。语音和通话期间键入的文字都会收到语音回复。挂断后可点消息下方的喇叭重听。七段问候随网页提供，动态回复在本机合成，未配置语音服务的站点使用设备中文朗读。
+点「＋」里的「试听声线」为每个席位选声音，试听无需麦克风。点「语音聊」接通后会听到一句问候，等显示「在听」再说话。语音和通话期间键入的文字都会收到语音回复。挂断后可点消息下方的喇叭重听。七种中文声线与三种英文声线各自保存偏好。问候音频随网页提供，动态回复在本机合成。未配置语音服务时，使用设备提供的对应语言朗读。
 
 ### 用本机模型生成对话
 
@@ -71,7 +77,11 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 
 页面刷新时从当前标签页的 sessionStorage 恢复草稿和最近 15 轮普通对话。发送中刷新会把未完成的问题还原到输入框。「新对话」清空当前入口的临时记录。直接输入「记住，我的猫叫松饼」会写入手记，在「我的手记」里可以查看、编辑或删除。手记单独存在此浏览器的 localStorage 中，按视角隔离，每轮最多带入两条，发送前可以移除。照片和物件不会自动保存。数据说明在「外观」底部。
 
+英文可输入 “Remember, I work at the bookstore on Thursdays.” 记下原话。检索使用词语、常见双语名词和场景线索，支持跨语言回忆一部分具体细节。当前会话的明确纠正优先于旧手记，编辑或删除原手记仍由本人操作。
+
 ## 检索质量与回放
+
+[双语多轮实测](docs/BILINGUAL.md) 使用同一道中文生活问题和五个不同的英文场景，逐席追问举例与出处。设置 `CAFE_LLAMA_PORT` 指向本机 llama.cpp，设置 `CAFE_RANKER=local`，运行 `npm run eval:salon -- .audit/salon.md` 可重跑。每席保留实际回答、签名和历史。脚本使用合成的测试手记，分别标出模型生成、直接查出处与手记读取。
 
 `npm run check` 一次运行索引生成、类型检查、Vitest、规则测试、检索评测和多角色回放。`npm run build` 单独验证生产包。
 

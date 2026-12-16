@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "./Language";
+import { englishNotes } from "@/lib/english-notes";
 import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest } from "@/lib/guests";
 import { drawQuestion, type Concept } from "@/lib/library";
@@ -22,6 +24,7 @@ import Objects, { type Keepsake } from "./Objects";
 type Props = { initialView: Guest; cards: Concept[]; originalCount: number };
 
 export default function Desk({ initialView, cards, originalCount }: Props) {
+  const { t, en } = useLanguage();
   const { guest, select, reset, lines, send, busy, stop, draft, write, error } = useConversation(initialView);
   const [browsing, browse] = useState(false);
   const [more, expand] = useState(false);
@@ -67,7 +70,9 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     const note = notes.find(n => n.id === noteId && n.guest === initialView.id);
     if (note) {
       write(note.text);
-      window.history.replaceState(null, "", location.pathname);
+      const url = new URL(location.href);
+      url.searchParams.delete("note");
+      window.history.replaceState(window.history.state, "", url);
       input.current?.focus();
     }
   }, [notes, initialView, write]);
@@ -102,11 +107,11 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     setPhotoError("");
     setUploading(true);
     try {
-      const next = await developPhoto(image, controller.signal);
+      const next = await developPhoto(image, controller.signal, en);
       if (!controller.signal.aborted) show(next);
     } catch (cause) {
-      if (!controller.signal.aborted) setPhotoError(cause instanceof Error && !(cause instanceof DOMException)
-        && !(cause instanceof TypeError) ? cause.message : "这张照片读取失败，请换一张。");
+      if (!controller.signal.aborted) setPhotoError(!en && cause instanceof Error && !(cause instanceof DOMException)
+        && !(cause instanceof TypeError) ? cause.message : t("这张照片读取失败，请换一张。", "Couldn’t open this photo. Try another one."));
     } finally {
       upload.current = null;
       setUploading(false);
@@ -132,13 +137,13 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     if (saveText && detectCrisis(saveText).level !== "hard") {
       try {
         remember(guest.id, saveText);
-        notify("已写入手记");
+        notify(t("已写入手记", "Note saved"));
         write("");
         skip([]);
         backupDraft(undefined);
         input.current?.focus();
       } catch (cause) {
-        notify(cause instanceof Error ? cause.message : "没有写入手记。");
+        notify(!en && cause instanceof Error ? cause.message : t("没有写入手记。", "Couldn’t save this note."));
       }
       return;
     }
@@ -162,14 +167,14 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
 
-  return <div className={`desk ${active && !quiet ? "active" : "home"}`}>
+  return <div lang={en ? "en" : "zh-CN"} className={`desk ${active && !quiet ? "active" : "home"}`}>
     <div inert={fullScreen} className="table-page">
       <Header browse={() => { voice.cancel(); browse(true); }} start={(active || draft || quiet || memory || photo || voice.listening || call.phase) && !busy ? start : undefined}
-        onPanel={voice.cancel} onNote={note => fill(note.text, guestById(note.guest))}/>
+        inCall={!!call.phase} onPanel={voice.cancel} onNote={note => fill(note.text, guestById(note.guest))}/>
       <main className="workspace">
         <RoundTable guest={guest} choose={view => { select(view); skip([]); }} busy={busy || voice.listening || !!call.phase}
           active={active} quiet={quiet}>
-          {quiet ? <button className="secondary resume" onClick={() => setQuiet(false)}>继续对话 <Icon name="arrow"/></button> : <>
+          {quiet ? <button className="secondary resume" onClick={() => setQuiet(false)}>{t("继续对话", "Resume")} <Icon name="arrow"/></button> : <>
             {active && <Thread lines={lines} pending={pending} busy={busy} pauseAudio={!!call.phase || shelf || voice.listening}/>}
             <div className="compose column">
               {call.phase && call.mini && <MiniCall call={call}/>}
@@ -177,8 +182,8 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
               {(error || photoError) && <p role="alert">{photoError || error}</p>}
               <form data-voice={voice.listening} onSubmit={event => { event.preventDefault(); submit(); }}>
                 {!!matched.length && <div className="matches">
-                  <span>带上手记</span>
-                  {matched.map(n => <button key={n.id} type="button" title={n.text} aria-label={`本轮不带手记 ${n.text}`}
+                  <span>{t("带上手记", "With notes")}</span>
+                  {matched.map(n => <button key={n.id} type="button" title={n.text} aria-label={t("本轮不带手记 ", "Leave out this note ") + n.text}
                     onClick={() => skip(ids => [...ids, n.id])}>
                     <Icon name="pin" size={13}/><span>{n.text}</span><Icon name="close" size={14}/>
                   </button>)}
@@ -186,13 +191,13 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                 {(memory || photo || uploading) && <div className="attachments">
                   {memory && <button type="button" onClick={() => setPicking(true)} title={memory.label}>
                     <Icon name="box" size={16}/>{memory.object}<Icon name="pen" size={13}/></button>}
-                  {photo && <button type="button" aria-label="收起照片" title={photo.dish.note ?? "收起照片"} onClick={() => show(null)}>
-                    <img src={photo.preview} alt="照片"/>{photo.dish.colors.slice(0, 2).join(" · ")}<Icon name="close" size={15}/></button>}
-                  {uploading && <button type="button" onClick={() => upload.current?.abort()}>正在读取，取消</button>}
+                  {photo && <button type="button" aria-label={t("收起照片", "Remove photo")} title={photo.dish.note ?? t("收起照片", "Remove photo")} onClick={() => show(null)}>
+                    <img src={photo.preview} alt={t("照片", "Photo")}/>{photo.dish.colors.slice(0, 2).join(" · ")}<Icon name="close" size={15}/></button>}
+                  {uploading && <button type="button" onClick={() => upload.current?.abort()}>{t("正在读取，取消", "Loading · Cancel")}</button>}
                 </div>}
                 <div className="entry-line">
-                  <textarea ref={input} aria-label="你的话" data-gramm="false" data-gramm_editor="false" rows={1} maxLength={3000} readOnly={(busy && !call.phase) || voice.listening}
-                    value={draft} placeholder={busy && !call.phase ? "正在回复…" : voice.listening ? "在听…" : active ? "接着说…" : "今天，想聊点什么？"}
+                  <textarea ref={input} aria-label={t("你的话", "Your message")} data-gramm="false" data-gramm_editor="false" rows={1} maxLength={3000} readOnly={(busy && !call.phase) || voice.listening}
+                    value={draft} placeholder={busy && !call.phase ? t("正在回复…", "Writing…") : voice.listening ? t("在听…", "Listening…") : active ? t("接着说…", "Go on…") : t("今天，想聊点什么？", "What’s on your mind?")}
                     onChange={e => { write(e.target.value); backupDraft(undefined); }}
                     onKeyDown={e => {
                       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -201,25 +206,25 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                       }
                     }}/>
                   {voice.listening ? <div className="voice-tools">
-                    <button type="button" aria-label="取消听写" onClick={voice.undo}><Icon name="close" size={21}/></button>
-                    <span className="sound" data-speaking={voice.speaking} role="status" aria-label="正在听写">
+                    <button type="button" aria-label={t("取消听写", "Cancel dictation")} onClick={voice.undo}><Icon name="close" size={21}/></button>
+                    <span className="sound" data-speaking={voice.speaking} role="status" aria-label={t("正在听写", "Dictating")}>
                       {Array.from({ length: 25 }, (_, i) => <i key={i} style={{ animationDelay: -i * .18 + "s",
                         height: (4 + Math.sin(i * Math.PI / 24) * (15 + 8 * Math.cos(i * 4))) + "px" }}/>)}
                     </span>
-                    <button type="button" className="send" aria-label="结束听写" onClick={voice.finish}><Icon name="check" size={24}/></button>
+                    <button type="button" className="send" aria-label={t("结束听写", "Finish dictation")} onClick={voice.finish}><Icon name="check" size={24}/></button>
                   </div> : <div className="tools">
                     <div className="extras" ref={extra} onBlur={e => {
                       if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) expand(false);
                     }}>
-                      <button type="button" aria-label="更多" className="plus" aria-expanded={more} disabled={busy}
+                      <button type="button" aria-label={t("更多", "More")} className="plus" aria-expanded={more} disabled={busy}
                         onClick={() => expand(!more)}><Icon name="plus" size={20}/></button>
                       {more && <div className="extra-actions">
-                        <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>照片</button>
-                        <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>物件</button>
+                        <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>{t("照片", "Photo")}</button>
+                        <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>{t("物件", "Object")}</button>
                         {!call.phase && <>
-                          <button type="button" onClick={() => { expand(false); setShelf(true); }}><Icon name="speaker"/>试听声线</button>
-                          <button type="button" onClick={() => { expand(false); voice.start(); }}><Icon name="mic"/>听写</button>
-                          <button type="button" onClick={() => { expand(false); setQuiet(true); }}><Icon name="coffee"/>静坐一会儿</button>
+                          <button type="button" onClick={() => { expand(false); setShelf(true); }}><Icon name="speaker"/>{t("试听声线", "Voices")}</button>
+                          <button type="button" onClick={() => { expand(false); voice.start(); }}><Icon name="mic"/>{t("听写", "Dictate")}</button>
+                          <button type="button" onClick={() => { expand(false); setQuiet(true); }}><Icon name="coffee"/>{t("静坐一会儿", "Sit quietly")}</button>
                         </>}
                       </div>}
                       <input hidden type="file" ref={file} accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => {
@@ -228,23 +233,24 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                         event.currentTarget.value = "";
                       }}/>
                     </div>
-                    {backup && !busy && <button type="button" className="undo" title="恢复原来的输入" aria-label="恢复原来的输入"
+                    {backup && !busy && <button type="button" className="undo" title={t("恢复原来的输入", "Restore draft")} aria-label={t("恢复原来的输入", "Restore draft")}
                       onClick={() => { fill(backup.text, backup.view); backupDraft(undefined); }}><Icon name="undo" size={17}/></button>}
-                    <button type="button" className="random" title="随机一问" disabled={busy} aria-label="随机一问" onClick={() => {
-                      const next = drawQuestion(cards, guest.id, draft);
+                    <button type="button" className="random" title={t("随机一问", "Surprise me")} disabled={busy} aria-label={t("随机一问", "Surprise me")} onClick={() => {
+                      const options = en ? cards.map(c => ({ ...c, question: englishNotes[c.section]?.question ?? c.question })) : cards;
+                      const next = drawQuestion(options, guest.id, draft);
                       if (next) fill(next);
                     }}><Icon name="shuffle" size={22}/></button>
-                    {draft.trim() && !call.phase && !busy && <button type="button" title="开始语音通话" aria-label="开始语音通话"
+                    {draft.trim() && !call.phase && !busy && <button type="button" title={t("开始语音通话", "Start voice call")} aria-label={t("开始语音通话", "Start voice call")}
                       disabled={uploading} onClick={call.start}><Icon name="wave" size={22}/></button>}
                     <div className="stub">
-                      {busy ? <button key="stop" type="button" className="send" aria-label="停止回复"
+                      {busy ? <button key="stop" type="button" className="send" aria-label={t("停止回复", "Stop reply")}
                         onClick={call.phase === "thinking" || call.phase === "speaking" ? call.interrupt : stop}><Icon name="stop"/></button>
                         : !draft.trim() && !call.phase
-                          ? <button type="button" key="call" className="send dial" aria-label="开始语音通话" title="开始语音通话"
+                          ? <button type="button" key="call" className="send dial" aria-label={t("开始语音通话", "Start voice call")} title={t("开始语音通话", "Start voice call")}
                             disabled={uploading} onClick={() => { expand(false); notify(""); call.start(); }}>
-                            <Icon name="wave" size={24}/><span>语音聊</span>
+                            <Icon name="wave" size={24}/><span>{t("语音聊", "Talk")}</span>
                           </button>
-                          : <button key="send" type="submit" className="send" aria-label="发送" disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
+                          : <button key="send" type="submit" className="send" aria-label={t("发送", "Send")} disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
                     </div>
                   </div>}
                 </div>

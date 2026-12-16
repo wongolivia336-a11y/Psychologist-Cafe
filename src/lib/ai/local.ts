@@ -1,3 +1,4 @@
+import { exampleNumber } from "./context";
 import { guests } from "../guests";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
@@ -7,6 +8,32 @@ import { findBanned } from "../safety";
 export function localReply(guest: Persona, input: TurnInput, sources: Retrieved[], soft: boolean) {
   const text = input.messages.at(-1)!.content;
   const response = (text: string, refs: string[] = []) => ({ text, refs });
+  const first = sources[0];
+  const en = input.language === "en";
+  if (first?.meta.license === "reading-guide") {
+    const { title, author } = first.meta;
+    return response([author, title, first.section].join(" · ") + "\n\n" + first.text, ["1"]);
+  }
+  if (en) {
+    if (/^(who are you|what is this|what can you do)/i.test(text)) return response("This is Philosopher’s Café. Bring a question from your day or explore a reading together.");
+    if (soft && !sources.length) return response("That sounds exhausting. We can take it one moment at a time.");
+    if (input.notes.length && !first && !findBanned(input.notes[0]).length) return response("You wrote “" + input.notes[0] + "” What stands out to you now?");
+    if (first?.meta.license === "original-summary") {
+      const parts = first.text.split(/\n\s*\n/);
+      const other = sources[1];
+      if (other?.meta.license === "original-summary" && /compare|contrast|difference|versus/i.test(text)) {
+        return response([first, other].map(s => s.meta.author + " · " + s.section + "\n" + s.text.split("\n")[0]).join("\n\n"), ["1","2"]);
+      }
+      const n = exampleNumber(input);
+      return response(n ? parts[n] ?? first.question ?? parts[0] : parts[0], ["1"]);
+    }
+    if (first?.meta.license === "public-domain") return response("Logical Investigations · " + first.section + "\n\n" + first.text.slice(0,360), ["1"]);
+    if (input.memory) return response("What catches your eye first about the object you brought?");
+    if (input.dish) return response("What did you notice when you took that photograph?");
+    if (/^(?:hi|hello|hey)\b/i.test(text)) return response("Hello. What’s been on your mind today?");
+    if (/^thank/i.test(text)) return response("You’re welcome. We can pick this up any time.");
+    return response("I couldn’t find a close reading for that. Try a detail from the scene or pick a question from the library.");
+  }
   if (/^(你是谁|你能做什么|这是什么地方|介绍一下自己|你是AI吗)[呀啊吗！!？?。\s]*$/i.test(text)) {
     return response(`这里是在场，一间哲学咖啡馆。你可以和我聊日常，也可以一起读${guest.id === "all" ? guests.map(g => g.short).join("、") : guest.short}的作品。`);
   }

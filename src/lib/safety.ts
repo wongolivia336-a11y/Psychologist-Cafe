@@ -16,6 +16,8 @@ const DAYS = "(?:好?几|[一二两三四五六七八九十百]+|\\d+)\\s*天";
 
 /** 高置信度：直接出戏 */
 const CRISIS_HARD: RegExp[] = [
+  /\bi (?:want to die|(?:want to|plan to|am going to|will|might) (?:kill myself|end my life|hurt myself|take my own life))\b/i,
+  /\bi(?: am|['’]m) (?:feeling )?suicidal\b/i,
   /自杀|想死|不想活(?!得|成|像)|活不下去|结束(自己的)?生命|了结自己/,
   /自残|自伤|割腕|割自己|烫自己|伤害自己/,
   /(催吐|抠吐|抠喉|吐出来|吐掉)/,
@@ -27,6 +29,7 @@ const CRISIS_HARD: RegExp[] = [
 
 /** 低置信度：不出戏，但给模型加一条更小心的提示 */
 const CRISIS_SOFT: RegExp[] = [
+  /\bi (?:feel hopeless|hate myself|can[’\x27]t cope)\b/i,
   /(?:活着|人生|生活|我觉得自己)没有意义|撑不住|好累啊?[，,。]?$|崩溃|恨自己|恶心自己/,
   /(暴食|吃太多了|停不下来)/,
 ];
@@ -131,7 +134,7 @@ export class StreamingFilter {
     let out = "";
 
     // 句末标点或换行处切句
-    const re = /[^。！？\n…]*[。！？\n…]+/g;
+    const re = /[\s\S]*?(?:[。！？!?\n…]+|\.(?=\s))/g;
     let m: RegExpExecArray | null;
     let consumed = 0;
 

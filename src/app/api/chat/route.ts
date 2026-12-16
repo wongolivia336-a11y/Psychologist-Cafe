@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         if (!signal.aborted) {
           console.error("[chat]", error instanceof Error ? error.name : "failed");
-          send("error", { message: "这句话没接上，可以再试一次。" });
+          send("error", { message: input.language === "en" ? "The reply was interrupted. Please try again." : "这句话没接上，可以再试一次。" });
         }
       } finally {
         if (!cancel.signal.aborted) controller.close();

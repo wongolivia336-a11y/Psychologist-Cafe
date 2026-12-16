@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["sherpa-onnx==2.0.4", "numpy==2.4.6"]
 # ///
-"""Loopback-only Chinese voice worker. No recording or transcript storage."""
+"""Loopback-only Chinese and English voice worker. No recording or transcript storage."""
 import hashlib
 import io
 import json

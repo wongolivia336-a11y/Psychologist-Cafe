@@ -37,6 +37,7 @@ const EXTRACT_PROMPT = `
 `.trim();
 
 const DishRequestSchema = z.object({
+  language: z.enum(["zh", "en"]).optional(),
   imageBase64: z.string().min(1).max(12_000_000),
   mediaType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
 });
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
                 data: imageBase64,
               },
             },
-            { type: "text", text: EXTRACT_PROMPT },
+            { type: "text", text: parsedRequest.data.language === "en" ? EXTRACT_PROMPT + "\n本次所有文字值，包括颜色和温度，都用简明英语。保留 JSON 键名和十六进制色值。" : EXTRACT_PROMPT },
           ],
         },
       ],

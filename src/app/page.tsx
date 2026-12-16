@@ -1,7 +1,5 @@
-import Desk from "@/components/Desk";
-import { library } from "@/lib/guests";
-import { getCatalogue } from "@/lib/rag/catalogue";
+import { Cafe } from "@/components/Cafe";
 
-export default async function Home() {
-  return <Desk initialView={library} {...await getCatalogue()}/>;
+export default function Home() {
+  return <Cafe language="zh"/>;
 }

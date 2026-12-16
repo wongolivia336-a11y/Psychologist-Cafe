@@ -3,6 +3,7 @@ export type ChunkMeta = {
   sourceId: string;
   title: string;
   author: string;
+  quote?: string;
   translator?: string;
   year?: number;
   lang: string;
