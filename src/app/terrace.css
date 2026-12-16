@@ -58,7 +58,14 @@
 .print[data-place="-1"] { left: 10.5%; }
 .print[data-place="1"] { left: 89.5%; }
 .print[data-place="-1"][data-guest="merleau-ponty"],
-.print[data-place="1"][data-guest="zizek"] { scale: -1 1; }
+.print[data-place="1"]:not([data-guest="merleau-ponty"]) { scale: -1 1; }
+.registration {
+  position: absolute; left: 50%; bottom: -4%; height: 90%; aspect-ratio: 1;
+  border: 2px solid var(--pink); border-radius: 50%; translate: -50% 0; opacity: 0;
+  animation: register .72s ease-out;
+}
+.registration::after { content: ""; position: absolute; border: inherit; border-color: var(--jade); inset: 2%; border-radius: 50%; }
+@keyframes register { 0% { opacity: .9; scale: .73; } 100% { opacity: 0; scale: 1.16; } }
 .left-seat, .right-seat { position: absolute; width: 25%; inset-block: 28% 0; }
 .left-seat { left: 0; }
 .right-seat { right: 0; }

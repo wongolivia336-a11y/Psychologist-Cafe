@@ -1,12 +1,11 @@
 @import "./terrace.css";
+@import "./voice.css";
 
 .column { width: min(780px, calc(100% - 2 * var(--gap))); margin-inline: auto; }
 .compose { position: relative; cursor: default; touch-action: auto; user-select: text; }
 .home .compose { width: min(58vw, 1020px); }
 .compose .hint, .compose [role=alert] { padding-bottom: 6px; }
 .entry-line, .tools, .attachments, .matches, .voice-tools { display: flex; align-items: center; }
-.entry-line { align-items: flex-end; border-bottom: 1.5px solid currentColor; gap: 12px; padding-bottom: 6px; }
-.entry-line:focus-within { border-color: var(--jade); }
 .entry-line textarea {
   resize: none; display: block; background: transparent; border: 0; border-radius: 0;
   font: 600 clamp(17px,1.65vw,30px)/1.55 var(--song); padding: .22em 0;
@@ -33,7 +32,7 @@
 .sound[data-speaking=true] i { animation: voice .48s ease-in-out infinite alternate; }
 @keyframes voice { to { transform: scaleY(1); } }
 .extra-actions {
-  position: absolute; left: -22px; bottom: calc(100% + 8px); background: var(--field); z-index: 1; padding: 6px;
+  position: absolute; left: max(-22px, min(0px, (100vw - 500px) * .36)); bottom: calc(100% + 8px); background: var(--field); z-index: 1; padding: 6px;
   display: grid; width: 150px; box-shadow: 0 8px 32px var(--shadow); border: 1px solid var(--line); border-radius: 14px;
   animation: appear .15s;
 }
@@ -113,11 +112,11 @@
 }
 @media (max-width: 720px) {
   .home .compose { width: calc(100% - 2 * var(--gap)); }
-  .entry-line { gap: 5px; padding-bottom: 3px; }
+  .entry-line { gap: 5px; }
   .entry-line textarea, .active .entry-line textarea { font-size: 16px; padding-block: 7px; }
   .tools, .voice-tools { gap: 0; }
   .tools button, .voice-tools button { min-width: 32px; }
-  .entry-line .send { margin-left: 6px; width: 40px; }
+  .entry-line .send { width: 40px; }
   .tools svg { width: 19px; }
   .active .compose { margin-top: 3px; }
   .thread .column { padding-block: 16px 8px; }

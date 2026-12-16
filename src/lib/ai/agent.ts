@@ -26,7 +26,7 @@ export async function runTurn(
 ) {
   signal.throwIfAborted();
   if (route === "crisis" || route === "quiet") {
-    emit({ event: "text", data: { text: route === "crisis" ? crisisMessage() : "（我们安静地坐了一会儿。）" } });
+    emit({ event: "text", data: { text: route === "crisis" ? crisisMessage() : "（我们安静地坐了一会儿。）", silent: route === "quiet" } });
     emit({ event: "done", data: { mode: route } });
     return;
   }

@@ -73,7 +73,7 @@ export default function ArtDirectionControl({ rain }: { rain: React.ReactNode })
       <details className="privacy">
         <summary>关于数据与隐私</summary>
         <p>对话和草稿暂存在当前标签页，点「新对话」清除。手记留在本机，可随时删除。</p>
-        <p>听写由浏览器的语音服务处理。确认发送后，咖啡馆收到的是文字。</p>
+        <p>通话会在你停顿后自动发送转写文字，听写只填写草稿。语音由本机模型或浏览器的语音服务识别，浏览器可能联网。咖啡馆不接收录音。</p>
         <p>发送时，服务器会收到消息、近期上下文和你带上的手记。选取照片后会将缩小的图片发给服务器。可选的 Claude 和 Voyage 分别用于回答和检索。</p>
       </details>
       <button type="button" className="appearance-reset" onClick={() => change(DEFAULT_APPEARANCE, true)}>恢复默认</button>

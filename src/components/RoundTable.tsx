@@ -16,11 +16,15 @@ const Terrace = memo(function Terrace({ index }: { index: number }) {
       <path d="M2 88C62 48 122 74 164 28S120 5 130 45S238 35 287 14"
         stroke="currentColor" strokeWidth="1.45" strokeLinecap="round"/>
     </svg>
-    {seats.map((g, i) => {
+    <div className="registration" key={index}/>
+    {seats.flatMap((g, i) => {
       const offset = distance(index, i, seats.length);
-      return <img key={g.id} className="print" data-place={offset} data-guest={g.id}
-        src={`/assets/cafe/${g.id}.webp`} fetchPriority={offset === 0 ? "high" : Math.abs(offset) === 1 ? "auto" : "low"}
-        alt="" draggable={false}/>;
+      return ["", "-side"].map(side => {
+        const place = (offset !== 0) === !!side ? offset : undefined;
+        return <img key={g.id + side} className="print" data-place={place} data-guest={g.id}
+          src={`/assets/cafe/${g.id}${side}.webp`} fetchPriority={place === 0 ? "high" : place ? "auto" : "low"}
+          alt="" draggable={false}/>;
+      });
     })}
   </div>;
 });
