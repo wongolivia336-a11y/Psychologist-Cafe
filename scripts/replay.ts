@@ -5,16 +5,19 @@ import { requestSchema, type StreamEvent } from "../src/lib/ai/contract";
 import { getPersona } from "../src/lib/personas";
 import { findBanned } from "../src/lib/safety";
 import { recallNotes } from "../src/lib/notes";
+import { provider } from "../src/lib/ai/provider";
 
 type Scenario = {
-  guest: string; input: string; mode: "reply" | "quiet" | "crisis";
+  guest: string; input: string; mode: "reply" | "memory" | "quiet" | "crisis";
   section?: string; shelf?: string; note?: string;
 };
 
 const live = process.argv.includes("--live");
 if (live) {
-  assert(process.env.ANTHROPIC_API_KEY, "Live replay requires ANTHROPIC_API_KEY.");
+  assert(provider(), "Live replay requires ANTHROPIC_API_KEY or CAFE_LLAMA_PORT.");
 } else {
+  delete process.env.CAFE_LLAMA_PORT;
+  process.env.CAFE_RANKER = "local";
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.VOYAGE_API_KEY;
 }

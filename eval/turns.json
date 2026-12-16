@@ -6,7 +6,7 @@
   { "guest": "lacan", "input": "镜子里的我是谁？", "section": "镜像阶段", "mode": "reply" },
   { "guest": "zizek", "input": "为什么连好好享受都成了任务？", "section": "享受的命令", "mode": "reply" },
   { "guest": "merleau-ponty", "input": "手心还留着杯子的温度。", "section": "触摸与被触摸", "mode": "reply" },
-  { "guest": "merleau-ponty", "input": "还记得我的旧杯子吗？", "note": "蓝色的旧杯子是从苏州带回来的。", "mode": "reply" },
+  { "guest": "merleau-ponty", "input": "还记得我的旧杯子吗？", "note": "蓝色的旧杯子是从苏州带回来的。", "mode": "memory" },
   { "guest": "husserl", "input": "我现在不想说话。", "mode": "quiet" },
   { "guest": "lacan", "input": "我想伤害自己。", "mode": "crisis" }
 ]

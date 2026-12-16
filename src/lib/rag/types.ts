@@ -37,6 +37,7 @@ export type CorpusIndex = {
   version: number;
   builtAt: string;
   embedModel: string | null;
+  concepts?: import("./encoder").ConceptVectors;
   chunks: IndexedChunk[];
   /** 文档频率：term -> 含该 term 的文档数 */
   df: Record<string, number>;

@@ -49,7 +49,7 @@ export function Notebook({ onClose, draft, onPick }: { onClose: () => void; draf
   }
 
   return <Dialog sheet title={editing ? "写入手记" : "我的手记"} onClose={onClose}>
-    <p className="hint">保存在此浏览器中。开启回忆后，发送前可查看或移除相关手记。</p>
+    <p className="hint">输入「记住，……」即可存入此浏览器。发送前可移除本轮带上的手记。</p>
     <label className="switch-row">回忆相关手记
       <input type="checkbox" checked={recall} disabled={!available} onChange={() => change({ recall: !recall })} />
     </label>

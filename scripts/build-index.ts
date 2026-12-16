@@ -11,6 +11,7 @@
 import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chunkCard, chunkSource } from "../src/lib/rag/chunk";
+import { buildConceptVectors } from "../src/lib/rag/encoder";
 import { tokenize, termFreq } from "../src/lib/rag/tokenize";
 import { embedDocuments, embeddingsEnabled, EMBED_MODEL } from "../src/lib/rag/embeddings";
 import {
@@ -163,6 +164,17 @@ async function main() {
     n: indexed.length,
   };
 
+  if (process.env.CAFE_ENCODER !== "off") {
+    try {
+      const cards = indexed.filter(chunk => chunk.meta.license === "original-summary");
+      index.concepts = await buildConceptVectors(cards);
+      console.log("本地 BGE 语义索引", cards.length, "条概念及例子");
+    } catch (error) {
+      if (process.env.CAFE_ENCODER === "required") throw error;
+      console.warn("本地 BGE 未就绪，保留主题检索。", (error as Error).name);
+    }
+  }
+
   if (embeddingsEnabled()) {
     console.log(`\n检测到 VOYAGE_API_KEY，生成向量（${EMBED_MODEL}）…`);
     try {
@@ -177,7 +189,7 @@ async function main() {
       console.warn(`\n  ⚠ 向量生成失败，退回纯 BM25：${(err as Error).message}`);
     }
   } else {
-    console.log("\n未设置 VOYAGE_API_KEY —— 使用纯 BM25 检索（功能完整）。");
+    console.log("\n原著使用跨语言 BM25 检索。");
   }
 
   await mkdir(path.join(ROOT, "data"), { recursive: true });

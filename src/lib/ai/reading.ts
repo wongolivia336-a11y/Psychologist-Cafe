@@ -1,49 +1,148 @@
 import { retrieve, loadIndex } from "../rag/retrieve";
-import { mentionedAuthors, rankConcepts } from "../library";
+import { mentionedAuthors, scoreConcepts } from "../library";
+import { parseLabel } from "../rag/sections";
+import { ZH_TO_DE } from "../rag/expand";
+import { tokenize } from "../rag/tokenize";
+import { semanticScores } from "../rag/encoder";
+import { rerank, jevConfig } from "./jev";
 import type { Chunk, Retrieved } from "../rag/types";
 import type { Persona } from "../personas";
 import type { TurnInput, Source } from "./contract";
 
+import { activeMessages, isFollowUp } from "./context";
+
 export function retrievalQuery(input: TurnInput) {
-  const user = input.messages.filter(m => m.role === "user");
+  const user = activeMessages(input.messages).filter(m => m.role === "user");
   const current = user.at(-1)!.content;
-  // Resolve short references without dragging an earlier subject into every new question.
-  const isFollowUp = (s: string) =>
-    /^(?:那|这个|这种|它|然后|还有|后来|刚才|再|请|可以|能不能|能否|能|具体|接着|继续|多|详细|一点|一个|个|比如|呢|吗|吧|说|讲|解释|展开|例子|举|举例|什么意思|什么|为什么|怎么理解|怎么|换个说法|[\s，,？！？!。?])+$/.test(s);
-  const previous = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content))?.content.slice(-120) : "";
-  return [current.slice(-420), previous, input.memory?.object, input.dish?.colors.join(" ")]
+  const previous = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content))?.content : "";
+  // Objects should inform a reference to them, never steer the next independent subject.
+  const situated = /桌上|这个|这张|这件|物件|颜色|照片/.test(current);
+  return [previous?.slice(-420) || current.slice(-420), situated && input.memory?.object, situated && input.dish?.colors.join(" ")]
     .filter(Boolean).join(" ");
 }
 
-export async function readForTurn(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
+const substantive = (text: string) => [...new Set(tokenize(text)
+  .filter(t => t.length >= 2 && !/^[的我你他她在了是有一就那这怎什也还]|[的吗了是]$/.test(t)))];
+
+function distinctSections(hits: Retrieved[]) {
+  const seen = new Set<string>();
+  return hits.filter(h => {
+    const key = h.meta.sourceId + "/" + h.section;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// Subject headings from the two volumes of Logische Untersuchungen narrow a lexical
+// tie. Keep the best global hit as well when a question crosses investigations.
+const headings: [string, RegExp][] = [
+  ["Prolegomena", /逻辑|规律|规范科学|相对主义|心理主义|矛盾律|思维经济/],
+  ["VI. Untersuchung", /范畴|充实|代现|明见|感性直观|知觉判断|客体化/],
+  ["V. Untersuchung", /意向|行为|意识|表象|质料|质性|内知觉/],
+  ["IV. Untersuchung", /语法|悖谬|无意义|不成句|荒谬|独立含义/],
+  ["III. Untersuchung", /整体|部分|依赖|奠基/],
+  ["II. Untersuchung", /一般|抽象|普遍|种属/],
+  ["I. Untersuchung", /表达|含义|所指|记号|符号|词的意义|说话的人|意义|自言自语/],
+];
+
+function asksForOriginals(query: string) {
+  const text = query.replaceAll("意识形态", "").replaceAll("无意识", "");
+  return /胡塞尔|逻辑研究|原文|原著|§|[äöüß]|ung\b/i.test(text)
+    || Object.keys(ZH_TO_DE).some(term => term.length > 1 && text.includes(term));
+}
+
+export async function prepareReadings(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
   const query = retrievalQuery(input);
   const authors = persona.id === "all" ? mentionedAuthors(query) : [];
   const scope: string[] = authors.length ? authors : persona.corpus;
-  const { chunks } = await loadIndex();
+  const { chunks, concepts } = await loadIndex();
   const cards = chunks.filter(c => c.meta.license === "original-summary" && scope.includes(c.philosopher));
-  const ranked = rankConcepts(cards, query);
-  const hits = await retrieve(query, { philosophers: scope, topK: 24, signal, lexicalOnly });
-  const seen = new Set<string>();
-  const sources: Retrieved[] = [];
+  const semantic = concepts && process.env.CAFE_ENCODER !== "off" && query.length >= 4
+    ? semanticScores(query, concepts, signal).catch(error => {
+      signal.throwIfAborted();
+      console.warn("[reading] BGE unavailable", (error as Error).name);
+      return undefined;
+    }) : undefined;
+  const [hits, similarities] = await Promise.all([
+    retrieve(query, { philosophers: scope, topK: 48, candidates: 48, signal, lexicalOnly }),
+    semantic,
+  ]);
+  signal.throwIfAborted();
 
-  function add(hit: Retrieved) {
-    const key = hit.meta.sourceId + "/" + hit.section;
-    if (!seen.has(key) && sources.length < 3) {
-      seen.add(key);
-      sources.push(hit);
+  // Score editor notes separately. A common single character in a German OCR chunk or a
+  // Chinese card is not evidence. Use text overlap to find scenes missing from the tags.
+  const terms = substantive(query);
+  const scored: Retrieved[] = scoreConcepts(cards, query).map<Retrieved>(({ card, score }) => {
+    const { tf: _tf, vec: _vec, len: _len, ...rest } = card;
+    const matches = terms.filter(t => rest.text.includes(t) || rest.question?.includes(t)).length;
+    const vector = hits.findIndex(hit => hit.id === card.id && hit.via.includes("vector"));
+    const similarity = similarities?.get(card.id) ?? 0;
+    // Low BGE scores are common even for unrelated Chinese text. Only a close match
+    // can introduce a new topic without any supporting words or scene evidence.
+    const boost = Math.max(0, similarity - 0.54) * 20 + (vector >= 0 && vector < 4 ? 2.5 / (1 + vector) : 0);
+    return { ...rest, score: score + Math.min(3, matches * 0.75) + boost,
+      via: boost ? ["concept", "vector"] : ["concept"] };
+  }).sort((a, b) => b.score - a.score);
+  const matched = scored.filter(c => c.score >= 2);
+  const top = matched[0];
+  const comparing = /比较|区别|对比|不同之处|分别|异同/.test(query) || authors.length > 1;
+  const second = comparing
+    ? matched.find(h => h.id !== top?.id && (authors.length < 2 || h.philosopher !== top?.philosopher))
+    : matched.find(h => h.id !== top?.id && h.score >= Math.max(4, top.score * 0.65));
+
+  // Use additional passages only when the question actually calls for original sources.
+  const scholarly = asksForOriginals(query);
+  const originalHits = distinctSections(hits.filter(h => h.meta.license === "public-domain" && parseLabel(h.section)));
+  const unit = headings.find(([, pattern]) => pattern.test(query))?.[0];
+  const within = unit ? originalHits.filter(h => parseLabel(h.section)?.unit === unit) : [];
+  const originals = distinctSections([...within.slice(0, 1), ...originalHits]);
+  const primary = scholarly && (!top || top.philosopher === "husserl" || !!unit || /胡塞尔|原著|原文/.test(query));
+  const selections = [top, comparing && second, ...(primary ? originals : []), second].filter((h): h is Retrieved => !!h);
+  const local = distinctSections(selections).slice(0, 3);
+
+  // Share this same shortlist between the experiment and production. On an unfamiliar
+  // paraphrase the small catalogue fits in one request, so Jev can recover an unseen tag.
+  const candidates = distinctSections([
+    ...local, ...(scholarly ? originals.slice(0, 7) : []), ...scored.slice(0, top || scholarly ? 5 : 24),
+  ]);
+  return { query, local, candidates, pinned: (top?.score ?? 0) >= 100, encoded: !!similarities };
+}
+
+export type ReadingPlan = Awaited<ReturnType<typeof prepareReadings>>;
+export type Ranking = "local" | "jev" | "unavailable";
+
+export async function withJev(plan: ReadingPlan, signal: AbortSignal, timeout?: number) {
+  const { ranked, ...metrics } = await rerank(plan.query, plan.candidates, signal, timeout);
+  const relevant = ranked.filter(entry => entry.probability >= 0.5).map(entry => entry.hit);
+  // Preserve an explicitly selected article, even if the model favours another.
+  const sources = distinctSections(plan.pinned ? [plan.local[0], ...relevant] : relevant).slice(0, 3);
+  return { ...metrics, sources };
+}
+
+export function useJev() {
+  return process.env.CAFE_RANKER === "jev" || (!process.env.CAFE_RANKER && !!process.env.TYPESAFE_API_KEY?.trim());
+}
+
+export async function selectReadings(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
+  const plan = await prepareReadings(persona, input, signal, lexicalOnly);
+  if (!lexicalOnly && useJev() && plan.candidates.length) {
+    if (jevConfig()) {
+      try {
+        const { sources } = await withJev(plan, signal);
+        return { sources, ranking: "jev" as const, encoded: plan.encoded };
+      } catch (error) {
+        signal.throwIfAborted();
+        console.warn("[reading] Jev unavailable", error instanceof Error ? error.name : "error");
+      }
     }
+    return { sources: plan.local, ranking: "unavailable" as const, encoded: plan.encoded };
   }
-  for (const card of ranked.slice(0, 2)) {
-    const { tf: _tf, vec: _vec, len: _len, ...entry } = card;
-    add({ ...entry, score: 1, via: ["concept"] });
-  }
-  for (const hit of hits) {
-    if (hit.meta.license === "original-summary" && !hit.via.includes("vector")) continue;
-    // A Chinese word such as 意识 within 意识形态 can retrieve unrelated German paragraphs.
-    if (hit.meta.license === "public-domain" && ranked[0] && !ranked.slice(0, 2).some(c => c.philosopher === hit.philosopher)) continue;
-    add(hit);
-  }
-  return sources;
+  return { sources: plan.local, ranking: "local" as const, encoded: plan.encoded };
+}
+
+export async function readForTurn(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
+  return (await selectReadings(persona, input, signal, lexicalOnly)).sources;
 }
 
 export function readings(chunks: Chunk[], refs: string[]): Source[] {

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { guestById, perspectives, viewLabel, type Guest } from "@/lib/guests";
 import { drawQuestion, type Concept } from "@/lib/library";
-import { recallNotes } from "@/lib/notes";
+import { recallNotes, rememberRequest, remember } from "@/lib/notes";
+import { detectCrisis } from "@/lib/safety";
 import { developPhoto, type Photo } from "@/lib/photo";
 import { Icon } from "./Icon";
 import Header from "./Header";
@@ -27,8 +28,10 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   const [photoError, setPhotoError] = useState("");
   const [backup, backupDraft] = useState<{ text: string; view: Guest }>();
   const { notes, recall } = useNotebook();
+  const [notice, notify] = useState("");
+  const saveText = rememberRequest(draft);
   const [skipped, skip] = useState<string[]>([]);
-  const matched = recall && draft.trim()
+  const matched = recall && draft.trim() && !saveText
     ? recallNotes(notes, guest.id, draft).filter(n => !skipped.includes(n.id) && n.text !== draft.trim()) : [];
   const file = useRef<HTMLInputElement>(null);
   const upload = useRef<AbortController | null>(null);
@@ -37,6 +40,11 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   const active = lines.length > 0;
 
   useEffect(() => () => upload.current?.abort(), []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notify(""), 3200);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useEffect(() => {
     const noteId = new URLSearchParams(location.search).get("note");
     if (!noteId || !notes.length) return;
@@ -98,6 +106,20 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   function submit() {
     if (busy || uploading || !draft.trim()) return;
     expand(false);
+    notify("");
+    if (saveText && detectCrisis(saveText).level !== "hard") {
+      try {
+        remember(guest.id, saveText);
+        notify("已写入手记");
+        write("");
+        skip([]);
+        backupDraft(undefined);
+        input.current?.focus();
+      } catch (cause) {
+        notify(cause instanceof Error ? cause.message : "没有写入手记。");
+      }
+      return;
+    }
     void send(draft, { memory, dish: photo?.dish, notes: matched.map(n => n.text) })
       .then(complete => { if (complete) { skip([]); backupDraft(undefined); } });
   }
@@ -132,6 +154,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
           <h1>此刻，你在想什么？</h1>
         </div>}
         <div className="compose column">
+          {notice && <p className="hint" role="status">{notice}</p>}
           {(error || photoError) && <p role="alert">{photoError || error}</p>}
           <form onSubmit={event => { event.preventDefault(); submit(); }}>
             {!!matched.length && <div className="matches">

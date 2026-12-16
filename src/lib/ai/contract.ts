@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { NOTE_LENGTH } from "../notes";
+import type { Ranking } from "./reading";
 
 export const requestSchema = z.object({
   personaId: z.string().min(1).max(40).default("all"),
@@ -38,4 +39,5 @@ export type StreamEvent =
   | { event: "text"; data: { text: string } }
   | { event: "sources"; data: Source[] }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { mode: "live" | "local" | "fallback" | "quiet" | "crisis"; receipt?: string } };
+  | { event: "done"; data: { mode: "live" | "local" | "fallback" | "memory" | "quiet" | "crisis";
+      provider?: "anthropic" | "llama.cpp"; ranking?: Ranking; encoded?: boolean; receipt?: string } };

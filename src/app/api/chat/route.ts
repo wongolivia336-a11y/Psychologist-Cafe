@@ -3,6 +3,8 @@ import { requestSchema } from "@/lib/ai/contract";
 import { runTurn, routeTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
 import { checkLimit, clientIp } from "@/lib/ratelimit";
+import { provider } from "@/lib/ai/provider";
+import { useJev } from "@/lib/ai/reading";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
   const route = routeTurn(input);
-  const paid = process.env.ANTHROPIC_API_KEY || process.env.VOYAGE_API_KEY;
+  const paid = provider() === "anthropic" || process.env.VOYAGE_API_KEY || useJev();
   const localOnly = Boolean(paid && route !== "crisis" && route !== "quiet"
     && !(await checkLimit("chat", clientIp(req.headers))).ok);
 

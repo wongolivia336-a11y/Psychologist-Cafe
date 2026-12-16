@@ -14,7 +14,7 @@
 type LangMap = Record<string, string[]>;
 
 /** 中文概念 -> 胡塞尔德文术语（1900–01 年正字法，注意 ß 与 -iren 拼法） */
-const ZH_TO_DE: LangMap = {
+export const ZH_TO_DE: LangMap = {
   // 感知与显现
   看见: ["Anschauung", "anschaulich", "Erscheinung", "sehen"],
   看到: ["Anschauung", "Erscheinung", "Wahrnehmung"],

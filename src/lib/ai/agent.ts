@@ -1,11 +1,14 @@
 import { APIError } from "@anthropic-ai/sdk";
-import { crisisMessage, detectCrisis, StreamingFilter } from "../safety";
+import { crisisMessage, detectCrisis, findBanned, StreamingFilter } from "../safety";
 import type { Persona } from "../personas";
 import type { StreamEvent, TurnInput } from "./contract";
 import { signReply } from "./history";
 import { localReply } from "./local";
 import { compose } from "./model";
-import { readForTurn, readings } from "./reading";
+import { composeLocal, LlamaUnavailable } from "./llama";
+import { provider } from "./provider";
+import { memoryLookup } from "./context";
+import { selectReadings, readings } from "./reading";
 
 type Emit = (event: StreamEvent) => void;
 
@@ -29,7 +32,13 @@ export async function runTurn(
   }
 
   const soft = route === "gentle";
-  const sources = await readForTurn(persona, input, signal, localOnly);
+  const remembered = !soft && memoryLookup(persona.id, input);
+  if (remembered && !findBanned(remembered).length) {
+    emit({ event: "text", data: { text: remembered } });
+    emit({ event: "done", data: { mode: "memory" } });
+    return;
+  }
+  const { sources, ranking, encoded } = await selectReadings(persona, input, signal, localOnly);
   signal.throwIfAborted();
   let filter = new StreamingFilter();
   let sent = "";
@@ -41,15 +50,17 @@ export async function runTurn(
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  if (!localOnly && process.env.ANTHROPIC_API_KEY) {
+  const engine = localOnly ? undefined : provider();
+  if (engine) {
     try {
-      refs = await compose(persona, input, sources, soft, signal, delta => publish(filter.push(delta)));
+      const generate = engine === "llama.cpp" ? composeLocal : compose;
+      refs = await generate(persona, input, sources, soft, signal, delta => publish(filter.push(delta)));
       mode = "live";
     } catch (error) {
       signal.throwIfAborted();
       // Never splice a local ending onto a partial model reply.
-      if (sent || !(error instanceof APIError)) throw error;
-      console.warn("[chat] provider unavailable", error.status);
+      if (sent || !(error instanceof APIError || error instanceof LlamaUnavailable)) throw error;
+      console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.name);
       filter = new StreamingFilter();
       mode = "fallback";
     }
@@ -61,7 +72,9 @@ export async function runTurn(
   }
   publish(filter.flush());
   if (filter.violations.length) refs = [];
+  if (!sent.trim() && mode === "live" && !filter.violations.length) throw new Error("Empty model response");
   if (!sent.trim()) publish("我们先在这里停一停。");
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
-  emit({ event: "done", data: { mode, receipt: mode === "live" ? signReply(persona, sent) : undefined } });
+  emit({ event: "done", data: { mode, ranking, encoded, provider: mode === "live" ? engine : undefined,
+    receipt: mode === "live" ? signReply(persona, sent) : undefined } });
 }

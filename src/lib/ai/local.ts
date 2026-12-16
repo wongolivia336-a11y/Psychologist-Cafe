@@ -22,13 +22,18 @@ export function localReply(guest: Persona, input: TurnInput, sources: Retrieved[
   }
   const card = sources[0];
   if (card?.meta.license === "original-summary") {
-    const [lead, example] = card.text.split(/\n\s*\n/);
+    const [lead, ...examples] = card.text.split(/\n\s*\n/);
     const other = sources[1];
     if (other?.meta.license === "original-summary" && /比较|区别|不同|相比|分别|对比|异同/.test(text)) {
       return response(`${card.meta.author} · ${card.section}\n${lead}\n\n${other.meta.author} · ${other.section}\n${other.text.split("\n")[0]}`, ["1", "2"]);
     }
-    const prior = input.messages.at(-2)?.content;
-    if (example && (prior === lead || /举个例|举例|例子|举一例/.test(text))) return response(example, ["1"]);
+    const replies = new Set(input.messages.filter(m => m.role === "assistant").map(m => m.content));
+    if (input.messages.at(-2)?.content === lead || /举个例|举例|例子|举一例/.test(text)) {
+      const example = examples.find(e => !replies.has(e));
+      if (example) return response(example, ["1"]);
+      if (other?.meta.license === "original-summary") return response(other.text.split(/\n\s*\n/)[0], ["2"]);
+      return response(`这条札记提到的另一个问题是「${card.question}」`, ["1"]);
+    }
     return response(lead, ["1"]);
   }
   if (card?.meta.license === "public-domain") {

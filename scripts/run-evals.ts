@@ -19,6 +19,8 @@ const check = (checks: Check[], name: string, ok: boolean, detail?: string) => {
 
 async function main() {
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.CAFE_LLAMA_PORT;
+  process.env.CAFE_RANKER = "local";
   delete process.env.VOYAGE_API_KEY;
   const checks: Check[] = [];
   const personaCases = await readJson<{ id: string; personaId: string; input: string; mustAvoid: string[] }[]>("eval/personas/cases.json");
