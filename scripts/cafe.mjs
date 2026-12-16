@@ -33,6 +33,20 @@ async function probe(port, resource = "/health") {
   } catch { return ""; }
 }
 
+// The first full prompt on Vulkan can spend seconds compiling GPU kernels.
+// Warm only a server we launched, before the first caller is waiting.
+async function warmModel() {
+  try {
+    const result = await fetch("http://" + host + ":" + llama + "/v1/completions", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(25000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "local", prompt: "在花园里喝一杯咖啡。".repeat(14), max_tokens: 1 }),
+    });
+    await result.text();
+    if (!result.ok) console.warn("Skipped GPU warm-up:", result.status);
+  } catch { console.warn("The first model response may take longer."); }
+}
+
 if (await probe(port, "/")) {
   console.log("Already listening on http://" + host + ":" + port);
   process.exit(0);
@@ -55,6 +69,7 @@ else if (runner && file && existsSync(runner) && existsSync(file)) {
     "--host", host, "--port", llama, "--reasoning", "off", "--no-webui"]);
   while (children.has(model) && !await probe(llama)) await delay(500);
   if (!children.has(model)) delete env.CAFE_LLAMA_PORT;
+  else if (device.length) await warmModel();
 }
 
 if (worker) {
