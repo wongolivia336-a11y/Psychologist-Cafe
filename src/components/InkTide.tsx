@@ -2,10 +2,11 @@ import { useEffect, useRef } from "react";
 import type { Call } from "./useVoiceCall";
 
 // Two offset halftone screens. The microphone envelope lifts the whole crest,
-// frequency bands break it into ridges. Playback has its own slower pink tide.
+// frequency bands break it into ridges. Playback drives the second screen from the actual audio output.
 export function InkTide({ call }: { call: Call }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { meter, mini, phase, muted } = call;
+  const { mini, phase, muted } = call;
+  const meter = phase === "speaking" ? call.playback : call.meter;
   useEffect(() => {
     const el = canvas.current!;
     const ink = el.getContext("2d");
@@ -13,7 +14,7 @@ export function InkTide({ call }: { call: Call }) {
     const context = ink;
     const wave = new Float32Array(meter?.fftSize ?? 0);
     const bins = new Uint8Array(meter?.frequencyBinCount ?? 0);
-    const bandwidth = meter ? Math.min(bins.length, 5700 * meter.fftSize / meter.context.sampleRate) : 0;
+    const bandwidth = meter ? Math.min(bins.length - 4, 5700 * meter.fftSize / meter.context.sampleRate) : 0;
     const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches ||
       document.documentElement.dataset.motion === "reduced";
     let width = 0, height = 0, frame = 0, last = -100, amp = 0;
@@ -35,7 +36,7 @@ export function InkTide({ call }: { call: Call }) {
       last = ms;
       const t = quiet ? 0 : ms * .001;
       let level = 0;
-      if (live && meter) {
+      if ((live || speaking) && meter) {
         meter.getFloatTimeDomainData(wave);
         meter.getByteFrequencyData(bins);
         let sum = 0;

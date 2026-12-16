@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "cafe": "node scripts/cafe.mjs",
+    "voice": "uv run scripts/speak.py",
     "dev": "cross-env NODE_USE_ENV_PROXY=1 next dev",
     "speech": "cross-env NODE_USE_ENV_PROXY=1 node scripts/prepare-speech.mjs",
     "build": "npm run speech -- --optional && cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts && npm run index && cross-env NODE_USE_ENV_PROXY=1 next build",

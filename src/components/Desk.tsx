@@ -9,6 +9,7 @@ import { developPhoto, type Photo } from "@/lib/photo";
 import { Icon } from "./Icon";
 import Header from "./Header";
 import RoundTable from "./RoundTable";
+import { VoiceShelf } from "./Voices";
 import { useVoiceCall } from "./useVoiceCall";
 import { CallView, MiniCall } from "./CallView";
 import { useDictation } from "./useDictation";
@@ -24,6 +25,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   const { guest, select, reset, lines, send, busy, stop, draft, write, error } = useConversation(initialView);
   const [browsing, browse] = useState(false);
   const [more, expand] = useState(false);
+  const [shelf, setShelf] = useState(false);
   const [picking, setPicking] = useState(false);
   const [quiet, setQuiet] = useState(false);
   const [memory, place] = useState<Keepsake | null>(null);
@@ -41,7 +43,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     return recallNotes(notes, guest.id, text).filter(n => !skipped.includes(n.id) && n.text !== text.trim());
   }
   const matched = matchNotes(draft);
-  const call = useVoiceCall((words, spoken, delta) => {
+  const call = useVoiceCall(guest.id, (words, spoken, delta) => {
     const relevant = spoken ? matchNotes(words) : matched;
     return send(words, { memory, dish: photo?.dish, notes: relevant.map(n => n.text) }, { spoken, delta });
   }, stop);
@@ -167,7 +169,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
         <RoundTable guest={guest} choose={view => { select(view); skip([]); }} busy={busy || voice.listening || !!call.phase}
           active={active} quiet={quiet}>
           {quiet ? <button className="secondary resume" onClick={() => setQuiet(false)}>继续对话 <Icon name="arrow"/></button> : <>
-            {active && <Thread lines={lines} busy={busy}/>}
+            {active && <Thread lines={lines} busy={busy} pauseAudio={!!call.phase || shelf || voice.listening}/>}
             <div className="compose column">
               {call.phase && call.mini && <MiniCall call={call}/>}
               {notice && <p className="hint" role="status">{notice}</p>}
@@ -214,6 +216,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                         <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>照片</button>
                         <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>物件</button>
                         {!call.phase && <>
+                          <button type="button" onClick={() => { expand(false); setShelf(true); }}><Icon name="speaker"/>试听声线</button>
                           <button type="button" onClick={() => { expand(false); voice.start(); }}><Icon name="mic"/>听写</button>
                           <button type="button" onClick={() => { expand(false); setQuiet(true); }}><Icon name="coffee"/>静坐一会儿</button>
                         </>}
@@ -249,6 +252,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
           </>}
         </RoundTable>
       </main>
+      {shelf && <VoiceShelf seat={guest} close={() => setShelf(false)}/>}
       {picking && <Objects current={memory} onChange={item => { place(item); setPicking(false); }} onClose={() => setPicking(false)}/>}
       {browsing && <Library cards={cards} originalCount={originalCount} onClose={() => browse(false)} onChoose={card => {
         browse(false);

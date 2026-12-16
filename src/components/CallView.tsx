@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { opening, type Guest } from "@/lib/guests";
+import { voiceIds, voices, type Voice } from "@/lib/voice/voices";
 import { Icon } from "./Icon";
 import { InkTide } from "./InkTide";
 import type { Call } from "./useVoiceCall";
@@ -22,8 +23,8 @@ function status(call: Call) {
     case "loading": return "准备中文识别…";
     case "error": return "未接通";
     case "listening": return call.muted ? "已静音" : "在听";
-    case "speaking": return "正在说";
-    case "thinking": return call.reply ? "正在回复" : "想一想…";
+    case "speaking": return call.device ? "设备朗读" : "正在说";
+    case "thinking": return call.reply || !call.heard ? "准备声音…" : "想一想…";
   }
 }
 
@@ -39,7 +40,7 @@ function End({ call }: { call: Call }) {
 }
 
 export function MiniCall({ call }: { call: Call }) {
-  const preview = call.error || call.phrase || (call.phase === "listening" && !call.reply && call.heard);
+  const preview = call.error || (call.noAudio && "重试播放") || call.phrase || (call.phase === "listening" && !call.reply && call.heard);
   return <div className="mini-call">
     <button className="reopen" onClick={() => call.minimize(false)} aria-label="展开语音通话">
       <InkTide call={call}/>
@@ -48,7 +49,7 @@ export function MiniCall({ call }: { call: Call }) {
     </button>
     {call.phase === "speaking" || call.phase === "thinking"
       ? <button onClick={call.interrupt} aria-label="打断回复"><Icon name="stop"/></button>
-      : <Mute call={call}/>}
+      : call.noAudio ? <button onClick={() => call.replay()} aria-label="重试播放"><Icon name="speaker"/></button> : <Mute call={call}/>}
     <End call={call}/>
   </div>;
 }
@@ -66,7 +67,7 @@ export function CallView({ call, guest, keyboard, error }: {
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") minimize(true);
+      if (event.key === "Escape" && !(event.target instanceof HTMLSelectElement)) minimize(true);
     }
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
@@ -98,7 +99,7 @@ export function CallView({ call, guest, keyboard, error }: {
 
   return <div className="call-sheet" role="dialog" aria-modal="true" aria-label="语音通话" tabIndex={-1}
     ref={sheet} data-phase={call.phase} onPointerDown={e => {
-      if (!e.isPrimary || e.button || (e.target as Element).closest("button,.subtitle")) return;
+      if (!e.isPrimary || e.button || (e.target as Element).closest("button,.subtitle,.pick-voice")) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       down.current = { y: e.clientY, t: e.timeStamp, pointer: e.pointerId };
     }} onPointerMove={e => {
@@ -121,10 +122,25 @@ export function CallView({ call, guest, keyboard, error }: {
         {call.reply && call.heard && <div className="previous">{call.heard}</div>}
         <p className="subtitle" ref={caption} data-long={words.length > 31} aria-live="polite">{words}</p>
         {call.phase === "loading" && <small>首次使用会加载约 42 MB 的中文语音包</small>}
-        {error && !failed && call.heard && !call.reply && <small>{error}</small>}
-        {call.noAudio && <small>没有连上朗读，字幕会继续。</small>}
+        {error && !failed && !call.pending && call.heard && !call.reply && <small>{error}</small>}
+        {call.noAudio && <small role="alert">声音没放出来，可以点下方重播。</small>}
       </div>
       <InkTide call={call}/>
+      <div className="voice-strip">
+        {call.meter && <>
+          <label className="pick-voice" title="更换声线">
+            <Icon name="speaker" size={16}/>{voices[call.voice].name}<Icon name="down" size={14}/>
+            <select aria-label="更换声线" value={call.voice}
+              disabled={speaking || call.pending}
+              onChange={event => call.replay(event.target.value as Voice)}>
+              {voiceIds.map(id => <option key={id} value={id}>{voices[id].name}{voices[id].model === "kokoro" && " · 细腻"}</option>)}
+            </select>
+          </label>
+          {!speaking && (call.pending ?
+            <button onClick={call.submit}><Icon name="send" size={15}/>说完了</button> :
+            <button onClick={() => call.replay()}><Icon name="reload" size={14}/>{call.reply || call.noAudio ? "重播" : "试听"}</button>)}
+        </>}
+      </div>
       <div className="call-actions">
         <button className="to-keys" title="打字" aria-label="打字" onClick={keyboard}><Icon name="keyboard" size={23}/></button>
         {failed ? <button className="reconnect" onClick={call.start}>重试</button>

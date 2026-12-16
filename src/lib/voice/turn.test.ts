@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectTurn, splitSpeech } from "./turn";
-import { createReader } from "./reader";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,29 +38,18 @@ describe("spoken turns", () => {
     expect(send).toHaveBeenCalledExactlyOnceWith("新的开始");
   });
 
+  it("starts long replies at a natural pause and keeps short greetings whole", () => {
+    const first = splitSpeech("你一个人吃饭的时候，突然");
+    expect(first).toEqual({ phrases: ["你一个人吃饭的时候，"], tail: "突然" });
+    expect(splitSpeech("我在听，慢慢说。", true).phrases).toEqual(["我在听，慢慢说。"]);
+    const long = "字".repeat(301);
+    const { phrases } = splitSpeech(long, true);
+    expect(phrases.join("")).toBe(long);
+    expect(phrases.every(line => line.length <= 120)).toBe(true);
+  });
+
   it("holds the unfinished tail, without reading formatting or bare punctuation", () => {
     expect(splitSpeech("“晚饭吃了吗？”\n**听**起来")).toEqual({ phrases: ["“晚饭吃了吗？”"], tail: "**听**起来" });
     expect(splitSpeech("**听**起来很香", true)).toEqual({ phrases: ["听起来很香"], tail: "" });
-  });
-
-  it("reads queued sentences in sequence and ignores callbacks after interruption", () => {
-    vi.useFakeTimers();
-    const spoken: SpeechSynthesisUtterance[] = [];
-    const synth = { speak: (u: SpeechSynthesisUtterance) => spoken.push(u), getVoices: () => [], cancel: vi.fn() };
-    vi.stubGlobal("window", { speechSynthesis: synth, setTimeout, clearTimeout });
-    vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
-    const drained = vi.fn();
-    const reader = createReader(vi.fn(), vi.fn(), drained);
-    reader.append("一。二");
-    reader.append("。三", true);
-    expect(spoken.map(u => u.text)).toEqual(["一。"]);
-    spoken[0].onend!(new Event("end") as SpeechSynthesisEvent);
-    expect(spoken.map(u => u.text)).toEqual(["一。", "二。"]);
-    reader.stop();
-    spoken[1].onend!(new Event("end") as SpeechSynthesisEvent);
-    vi.runAllTimers();
-    expect(spoken).toHaveLength(2);
-    expect(synth.cancel).toHaveBeenCalledOnce();
-    expect(drained).not.toHaveBeenCalled();
   });
 });

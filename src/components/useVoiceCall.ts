@@ -1,58 +1,72 @@
 import { useEffect, useRef, useState } from "react";
+import type { GuestId } from "@/lib/guests";
 import { createReceiver } from "@/lib/voice/receiver";
 import { createReader } from "@/lib/voice/reader";
+import { createSpeaker } from "@/lib/voice/speaker";
+import { greeting, preferredVoice, rememberVoice, type Voice } from "@/lib/voice/voices";
 import { collectTurn } from "@/lib/voice/turn";
 
 type Phase = "connecting" | "loading" | "listening" | "thinking" | "speaking" | "error";
 type View = {
   phase: Phase;
   meter?: AnalyserNode;
+  playback?: AnalyserNode;
+  voice: Voice;
   muted: boolean;
+  pending: boolean;
   heard: string;
   reply: string;
   phrase: string;
   error: string;
   noAudio: boolean;
+  device?: boolean;
   since?: number;
 };
-const initial: View = { phase: "connecting", muted: false, heard: "", reply: "", phrase: "", error: "", noAudio: false };
 type Ask = (words: string, spoken: boolean, delta: (chunk: string) => void) => Promise<boolean | undefined>;
 
-function conversation(render: (view: View) => void, ask: Ask, stop: () => void) {
-  let view = initial;
+function conversation(seat: GuestId, render: (view: View) => void, ask: Ask, stop: () => void) {
+  let view: View = {
+    phase: "connecting", voice: preferredVoice(seat), muted: false,
+    pending: false, heard: "", reply: "", phrase: "", error: "", noAudio: false,
+  };
   let ended = false;
   let serial = 0;
   let echo = 0;
   let reader: ReturnType<typeof createReader> | undefined;
+  let generating = false;
+  const sound = createSpeaker();
   function update(patch: Partial<View>) {
     if (ended) return;
     view = { ...view, ...patch };
     render(view);
   }
-  const turn = collectTurn(heard => update({ heard, reply: "", phrase: "" }), text => void send(text, true));
+  const turn = collectTurn(heard => update({ heard, pending: true, reply: "", phrase: "", noAudio: false }), text => void send(text, true));
   const mic = createReceiver({
     ready(meter) {
+      const first = !view.since;
       update({ meter, since: view.since ?? Date.now() });
-      listen();
+      if (first) replay();
+      else listen();
     },
     loading() {
       turn.clear();
-      update({ phase: "loading", heard: "" });
+      update({ phase: "loading", heard: "", pending: false });
     },
     words: turn.update,
     error(error) {
       turn.clear();
+      reader?.stop();
       mic.close();
-      update({ phase: "error", error, meter: undefined });
+      update({ phase: "error", pending: false, error, meter: undefined, playback: undefined });
     },
   });
   function listen() {
     if (ended || view.phase === "error") return;
-    update({ phase: "listening", phrase: "" });
+    update({ phase: "listening", phrase: "", playback: undefined });
     if (!view.muted) mic.listen();
   }
   function resume() {
-    // Let the last audio from the loudspeaker leave the room before reopening.
+    // Leave a short gap for loudspeaker echo before resuming recognition.
     window.clearTimeout(echo);
     echo = window.setTimeout(listen, 280);
   }
@@ -60,28 +74,44 @@ function conversation(render: (view: View) => void, ask: Ask, stop: () => void) 
     if (view.phase !== "speaking" && view.phase !== "thinking") return;
     serial++;
     reader?.stop();
-    stop();
+    if (generating) stop();
+    generating = false;
     resume();
   }
-  async function send(words: string, spoken: boolean) {
-    if (ended || !view.meter || !words.trim()) return false;
-    const id = ++serial;
+  function newReader() {
     window.clearTimeout(echo);
     mic.pause();
     reader?.stop();
     turn.clear();
-    update({ phase: "thinking", heard: words, reply: "", phrase: "" });
-    const output = reader = createReader(
-      phrase => update({ phase: "speaking", phrase }),
-      () => update({ noAudio: true, phrase: "" }),
+    update({ phase: "thinking", pending: false, phrase: "", noAudio: false, playback: undefined });
+    return reader = createReader(sound, view.voice,
+      (phrase, playback) => update({ phase: "speaking", phrase, playback, device: !playback }),
+      () => update({ noAudio: true, phrase: "", playback: undefined, phase: "thinking" }),
       resume,
     );
+  }
+  function replay(voice = view.voice) {
+    if (ended || !view.meter || generating || view.pending) return;
+    sound.wake();
+    if (voice !== view.voice) {
+      rememberVoice(seat, voice);
+      update({ voice });
+    }
+    newReader().append(view.reply || greeting, true);
+  }
+  async function send(words: string, spoken: boolean) {
+    if (ended || !view.meter || generating || !words.trim()) return false;
+    const id = ++serial;
+    generating = true;
+    update({ heard: words, reply: "" });
+    const output = newReader();
     const complete = await ask(words, spoken, delta => {
       if (id !== serial) return;
       update({ reply: view.reply + delta });
       output.append(delta);
     });
     if (id !== serial || ended) return false;
+    generating = false;
     if (complete) output.append("", true);
     else {
       output.stop();
@@ -90,7 +120,12 @@ function conversation(render: (view: View) => void, ask: Ask, stop: () => void) 
     return complete;
   }
   return {
-    connect: mic.connect, interrupt,
+    connect() {
+      render(view);
+      return mic.connect();
+    },
+    interrupt, replay,
+    submit: () => turn.flush(),
     type: (text: string) => send(text, false),
     mute() {
       update({ muted: !view.muted });
@@ -98,7 +133,7 @@ function conversation(render: (view: View) => void, ask: Ask, stop: () => void) 
       if (view.muted) {
         turn.clear();
         mic.pause();
-        if (!view.reply) update({ heard: "" });
+        if (view.pending) update({ heard: "", pending: false });
       } else mic.listen();
     },
     close() {
@@ -108,11 +143,12 @@ function conversation(render: (view: View) => void, ask: Ask, stop: () => void) 
       turn.clear();
       mic.close();
       reader?.stop();
+      sound.close();
     },
   };
 }
 
-export function useVoiceCall(ask: Ask, stop: () => void) {
+export function useVoiceCall(seat: GuestId, ask: Ask, stop: () => void) {
   const [view, display] = useState<View>();
   const [mini, minimize] = useState(false);
   const session = useRef<ReturnType<typeof conversation> | null>(null);
@@ -134,8 +170,7 @@ export function useVoiceCall(ask: Ask, stop: () => void) {
   }, []);
   function start() {
     hangup();
-    display(initial);
-    const call = session.current = conversation(display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
+    const call = session.current = conversation(seat, display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
     void call.connect();
   }
   if (!view) return { start, phase: undefined, hangup } as const;
@@ -143,6 +178,8 @@ export function useVoiceCall(ask: Ask, stop: () => void) {
     ...view, mini, minimize, start, hangup,
     mute: () => session.current?.mute(),
     interrupt: () => session.current?.interrupt(),
+    replay: (voice?: Voice) => session.current?.replay(voice),
+    submit: () => session.current?.submit(),
     type: (words: string) => session.current?.type(words),
   };
 }

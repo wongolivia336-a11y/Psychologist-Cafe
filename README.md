@@ -31,6 +31,12 @@ npm run dev
 
 打开 [localhost:3000](http://localhost:3000)。仓库已包含语料。没有密钥时，服务器检索已有札记和原文，标注「本地知识库」。连续输入两次「举个例子」可以读到不同场景。首次运行 `npm run encoder` 会下载并校验约 24 MB 的 [BGE 中文编码器](https://huggingface.co/Xenova/bge-small-zh-v1.5)。离线开发可以用 `npm run index`，没有模型文件时保留主题与词项检索。
 
+### 本机语音通话
+
+装好 [uv](https://docs.astral.sh/uv/) 后，用 `npm run cafe` 一起启动网页和本机中文语音，打开 [127.0.0.1:3237](http://127.0.0.1:3237/)。首次启动会下载并校验 [VITS](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 和 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 模型，缓存在 `data/tts`。想单独启动合成服务时运行 `npm run voice`，并给 Next.js 设置 `CAFE_TTS_PORT=18338`。
+
+点「＋」里的「试听声线」为每个席位选声音，试听无需麦克风。点「语音聊」接通后会听到一句问候，等显示「在听」再说话。语音和通话期间键入的文字都会收到语音回复。挂断后可点消息下方的喇叭重听。七段问候随网页提供，动态回复在本机合成，未配置语音服务的站点使用设备中文朗读。
+
 ### 用本机模型生成对话
 
 安装 [llama.cpp](https://github.com/ggml-org/llama.cpp) 并准备 GGUF 权重。实测使用 [Qwen3 1.7B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF)。用实际的本地路径替换文件名。
@@ -39,7 +45,7 @@ npm run dev
 llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 6144 --parallel 1 --reasoning off --no-webui
 ```
 
-在 `.env.local` 中设置 `CAFE_LLAMA_PORT=18337`，再启动 Next.js。打开首页直接聊天。模型只监听这台电脑的回环地址，云端预览需单独配置 Claude。
+在 `.env.local` 中设置 `CAFE_LLAMA_PORT=18337`，再启动 Next.js。`npm run cafe` 会自动探测这个端口。也可在启动命令的环境中传入 `CAFE_LLAMA_BIN` 和 `CAFE_LLAMA_FILE` 两个绝对路径，由它启动 llama-server。`CAFE_LLAMA_DEVICE` 可指定对应的 GPU 设备。打开首页直接聊天。模型只监听这台电脑的回环地址，云端预览需单独配置 Claude。
 
 ## 服务配置
 
@@ -49,6 +55,7 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 | --- | --- |
 | `ANTHROPIC_API_KEY` | 开启 Claude 对话及照片描述 |
 | `CAFE_LLAMA_PORT` | 使用本机 llama.cpp，优先于 Claude 对话 |
+| `CAFE_TTS_PORT` | 本机语音合成端口，默认由 `npm run cafe` 设置为 18338 |
 | `CAFE_MODEL` | 覆盖模型名，Claude 默认使用 `claude-sonnet-4-6` |
 | `CAFE_ENCODER` | 默认自动加载本机 BGE。设为 `off` 关闭，`required` 要求索引构建成功 |
 | `TYPESAFE_API_KEY` | [TypeSafe Jev](https://docs.typesafe.ai/api/system-one) 直连，配置后自动开启 |
