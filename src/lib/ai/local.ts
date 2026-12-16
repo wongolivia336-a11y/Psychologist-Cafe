@@ -1,3 +1,4 @@
+import { guests } from "../guests";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
 import type { TurnInput } from "./contract";
@@ -7,7 +8,7 @@ export function localReply(guest: Persona, input: TurnInput, sources: Retrieved[
   const text = input.messages.at(-1)!.content;
   const response = (text: string, refs: string[] = []) => ({ text, refs });
   if (/^(你是谁|你能做什么|这是什么地方|介绍一下自己|你是AI吗)[呀啊吗！!？?。\s]*$/i.test(text)) {
-    return response("这里是在场，一间哲学咖啡馆。我能从胡塞尔、拉康、齐泽克和梅洛-庞蒂的资料里，帮你找一个理解日常经历的角度。");
+    return response(`这里是在场，一间哲学咖啡馆。你可以和我聊日常，也可以一起读${guest.id === "all" ? guests.map(g => g.short).join("、") : guest.short}的作品。`);
   }
   if (soft && !sources.length) return response("这听起来很累。你愿意的话，可以从今天最费力的那件事说起。");
   if (input.notes.length && (!sources.length || /还记得|手记|上次/.test(text)) && !findBanned(input.notes[0]).length) {

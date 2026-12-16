@@ -1,4 +1,11 @@
 const paths = {
+  speaker: "M3 9h4l5-5v16l-5-5H3ZM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14",
+  wave: "M2 11v2m4-6v10m4-14v18m4-14v10m4-12v14m4-9v4",
+  mute: "M9 5a3 3 0 0 1 6 0v6M9 9v2a3 3 0 0 0 4.8 2.4M5 10v1a7 7 0 0 0 11.6 5.3M19 10v1a7 7 0 0 1-.5 2.6M12 18v4m-3 0h6M3 3l18 18",
+  keyboard: "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8",
+  hangup: "M2.5 15.8Q1 15 1.6 13C4 5.6 20 5.6 22.4 13q.6 2-.9 2.8l-3.2 1q-1.5.4-1.9-1l-.5-2.9a13 13 0 0 0-7.8 0l-.5 2.9q-.4 1.4-1.9 1Z",
+  mic: "M8 6a4 4 0 1 1 8 0v5a4 4 0 1 1-8 0ZM4 10v1a8 8 0 0 0 16 0v-1M12 19v3m-3 0h6",
+  menu: "M2 8h20M2 16h20",
   plus: "M5 12h14M12 5v14",
   search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5",
   lens: "M14.8 12a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Zm7.2 0a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Z",
@@ -35,8 +42,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export function Mark() {
-  return <svg width="33" height="33" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    {[0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].map(angle =>
-      <ellipse key={angle} transform={`rotate(${angle} 20 20)`} cx="20" cy="20" rx="7" ry="18" stroke="currentColor" strokeWidth="1.35"/>)}
+  return <svg width="50" height="27" viewBox="0 0 100 51" fill="currentColor" aria-hidden="true">
+    {Array.from({ length: 18 }, (_, i) => <path key={i} d="M50 50 45.96.4A50 50 0 0 1 54.04.4Z"
+      transform={`rotate(${i * 10 - 85} 50 50)`}/>)}
   </svg>;
 }

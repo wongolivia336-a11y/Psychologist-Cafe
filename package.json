@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "cafe": "node scripts/cafe.mjs",
+    "voice": "uv run scripts/speak.py",
     "dev": "cross-env NODE_USE_ENV_PROXY=1 next dev",
-    "build": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts && npm run index && cross-env NODE_USE_ENV_PROXY=1 next build",
+    "speech": "cross-env NODE_USE_ENV_PROXY=1 node scripts/prepare-speech.mjs",
+    "build": "npm run speech -- --optional && cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts && npm run index && cross-env NODE_USE_ENV_PROXY=1 next build",
     "encoder": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts --required && cross-env CAFE_ENCODER=required npm run index",
     "eval:compare": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/compare.ts",
     "eval:dialogue": "tsx scripts/dialogue.ts",
@@ -34,6 +37,7 @@
     "onnxruntime-web": "1.31.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "vosk-browser": "0.0.8",
     "zod": "^3.25.76"
   },
   "devDependencies": {

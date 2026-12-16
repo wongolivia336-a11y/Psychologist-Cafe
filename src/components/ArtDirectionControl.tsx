@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { APPEARANCE_KEY, DEFAULT_APPEARANCE, applyAppearance, readAppearance, type AppearancePreferences } from "@/lib/appearance";
 
-export default function ArtDirectionControl() {
+export default function ArtDirectionControl({ rain }: { rain: React.ReactNode }) {
   const [preferences, setPreferences] = useState(DEFAULT_APPEARANCE);
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -58,9 +58,10 @@ export default function ArtDirectionControl() {
     if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
   }}>
     <button ref={trigger} type="button" className="appearance-trigger" aria-expanded={open} aria-controls="appearance-panel"
-      aria-label="外观" title="外观" onClick={() => setOpen(v => !v)}><Icon name="sun" size={21}/></button>
+      aria-label="外观" title="外观与雨声" onClick={() => setOpen(v => !v)}><Icon name="menu" size={28}/></button>
     <div ref={panel} id="appearance-panel" className="appearance-panel" inert={!open} data-open={open} aria-label="外观设置">
       <div className="appearance-title"><span>光线与色调</span><button type="button" aria-label="关闭外观设置" onClick={() => { setOpen(false); trigger.current?.focus(); }}>关闭</button></div>
+      <div className="row">窗外雨声{rain}</div>
       {choices("theme", "明暗模式", [["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"]])}
       {choices("direction", "纸张色调", [["gallery", "米白"], ["mineral", "青瓷"], ["nocturnal", "雾蓝"]])}
       <label className="appearance-range">暗度 <span>{preferences.brightness < 92 ? "偏暗" : preferences.brightness > 106 ? "偏亮" : "平衡"}</span>
@@ -72,6 +73,7 @@ export default function ArtDirectionControl() {
       <details className="privacy">
         <summary>关于数据与隐私</summary>
         <p>对话和草稿暂存在当前标签页，点「新对话」清除。手记留在本机，可随时删除。</p>
+        <p>通话会在你停顿后自动发送转写文字，听写只填写草稿。语音由本机模型或浏览器的语音服务识别，浏览器可能联网。咖啡馆不接收录音。</p>
         <p>发送时，服务器会收到消息、近期上下文和你带上的手记。选取照片后会将缩小的图片发给服务器。可选的 Claude 和 Voyage 分别用于回答和检索。</p>
       </details>
       <button type="button" className="appearance-reset" onClick={() => change(DEFAULT_APPEARANCE, true)}>恢复默认</button>

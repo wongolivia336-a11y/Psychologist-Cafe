@@ -1,0 +1,191 @@
+.table-page { height: 100%; }
+.desk { --card: color-mix(in srgb, var(--ink), #fff 52%); --hair: color-mix(in srgb, var(--paper) 60%, transparent); }
+[data-theme=dark] .desk { --card: color-mix(in srgb, var(--ink), #ffffff 7%); }
+
+/* A café order slip, with the call button on the perforated stub. */
+.compose .entry-line {
+  position: relative; align-items: center; gap: clamp(5px, 1vw, 18px);
+  padding: 9px 12px 9px 16px; min-height: 75px; border: 1px solid var(--hair);
+  border-radius: 15px; background: var(--card); box-shadow: 0 4px 0 #10b48e65;
+  transition: box-shadow .24s, border-color .24s;
+}
+.compose .entry-line:focus-within { border-color: var(--accent); box-shadow: 0 5px 0 #10b48e90; }
+.entry-line .tools { display: contents; }
+.entry-line .extras { order: -1; }
+.tools .extras .plus {
+  min-width: 35px; min-height: 35px; border: 1px solid var(--hair); border-radius: 50%;
+}
+.tools .plus:hover { background: var(--ink); }
+.entry-line .tools > button, .entry-line .extras, .entry-line .stub { flex-shrink: 0; }
+.entry-line .stub {
+  position: relative; align-self: stretch; display: flex; align-items: center;
+  margin-block: -9px; padding: 9px 0 9px 15px; border-left: 1px dashed var(--hair);
+}
+.stub::before, .stub::after {
+  content: ""; position: absolute; width: 12px; height: 6px; left: -7px; top: -1px;
+  border-radius: 0 0 10px 10px; border: 1px solid var(--hair); border-top: none; background: var(--ink);
+}
+.stub::after { top: auto; bottom: -1px; rotate: 180deg; }
+.compose .entry-line textarea { flex: 1 1 0; padding-inline: 4px; font-size: clamp(17px,1.4vw,24px); }
+.compose .entry-line textarea::placeholder { opacity: .69; letter-spacing: .025em; }
+.entry-line .tools .send.dial {
+  gap: 10px; border-radius: 9px; width: auto; padding-inline: 18px; aspect-ratio: auto;
+  font: 600 17px/1.4 var(--song); background: #007c65; height: clamp(48px,3.7vw,62px);
+  white-space: nowrap; color: #fff7d8;
+}
+.entry-line .tools .send.dial:hover { background: #095248; }
+.entry-line .tools .send.dial svg { width: 23px; height: 23px; stroke-width: 2; }
+.entry-line .send.dial:hover svg { animation: sing .46s ease-in-out alternate infinite; }
+@keyframes sing { to { scale: 1 .64; } }
+.active .compose .entry-line { min-height: 62px; padding-block: 6px; }
+.active .entry-line .tools .send.dial { height: 43px; font-size: 15px; }
+.active .entry-line .stub { margin-block: -6px; padding-block: 6px; }
+.active .compose .entry-line textarea { font-size: 17px; }
+
+.call-sheet {
+  position: fixed; z-index: 12; inset: 0; height: 100dvh; overflow: hidden; cursor: grab;
+  isolation: isolate; outline: none; touch-action: none; user-select: none; background: var(--ink);
+  display: grid; grid-template-rows: 41% 1fr; animation: tune-in .38s cubic-bezier(.16,.8,.23,1);
+  transition: translate .42s cubic-bezier(.15,.9,.32,1.08);
+}
+.call-sheet[data-pull] { transition: none; cursor: grabbing; }
+@keyframes tune-in { from { opacity: .45; transform: translateY(16%); } }
+.call-sheet::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: url(/assets/mineral-paper-grain-v1.webp) repeat; opacity: .15; mix-blend-mode: multiply;
+}
+.call-top {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex;
+  align-items: center; justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) var(--gap);
+  color: #07392f; background: linear-gradient(#fff2dccc, transparent);
+}
+.call-top button, .call-top time { background: #fff4dce6; border: 1px solid #17342c70; border-radius: 50px; }
+.call-top button { width: 46px; height: 46px; }
+.call-top time { display: flex; gap: 9px; align-items: center; padding: 6px 14px; }
+.call-sheet time, .mini-call time { font: 500 14px/1.6 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.call-top time::before, .voice-byline span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--jade); }
+.grip {
+  position: absolute; left: 50%; translate: -50% 0; top: max(14px, env(safe-area-inset-top)); width: 50px;
+  height: 5px; border-radius: 10px; background: #05372dbc;
+}
+.call-garden { position: relative; }
+.call-garden::before {
+  content: ""; position: absolute; inset: 0 0 -11%;
+  background: linear-gradient(#fff5e312, #fff5e370), url(/assets/cafe/terrace.webp) center 46% / cover;
+}
+.call-print { position: absolute; height: min(98%, 102vw); bottom: -6%; left: 50%; translate: -50% 0; }
+[data-theme=dark] .call-garden { filter: brightness(.77); }
+.call-paper {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  isolation: isolate; min-height: 0; background: var(--ink);
+}
+.call-paper::before {
+  position: absolute; content: ""; top: -5.5dvh; width: 116%; height: 12dvh;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0; z-index: -1; background: var(--ink);
+  border-top: 1px solid var(--hair); box-shadow: 0 -9px var(--ink);
+}
+.voice-byline {
+  display: flex; align-items: center; gap: 16px; margin-top: -2.6dvh;
+  font-size: 15px; color: var(--accent);
+}
+.voice-byline i { font-size: clamp(23px, 2.1vw, 38px); color: var(--paper); }
+.voice-byline span { display: flex; gap: 8px; align-items: center; }
+[data-phase=speaking] .voice-byline span::before { background: var(--pink); }
+.subtitles {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.8dvh; text-align: center; width: min(85%, 820px); min-height: 0; padding-block: 2dvh;
+}
+.previous { font-size: 16px; opacity: .68; max-width: 92%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: none; }
+.subtitle {
+  min-height: 0; font: 600 clamp(24px, 3vw, 52px)/1.55 var(--song); letter-spacing: .04em;
+  text-wrap: balance; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain;
+  touch-action: pan-y; user-select: text; cursor: text; scrollbar-width: thin;
+}
+.subtitle[data-long=true] { font-size: clamp(19px, 2vw, 32px); line-height: 1.75; }
+[data-phase=listening] .subtitle { animation: appear .35s ease both; }
+.call-paper .ink-tide { width: min(100%, 1140px); height: 23dvh; max-height: 35%; margin-top: -2dvh; pointer-events: none; }
+.call-actions {
+  width: min(90%, 410px); display: flex; justify-content: space-evenly; align-items: center;
+  gap: 2vw; margin: 3dvh auto max(5.5dvh, env(safe-area-inset-bottom));
+}
+.call-actions button, .mini-call button:not(.reopen) {
+  width: 55px; height: 55px; border-radius: 50%; background: var(--card);
+  border: 1px solid var(--hair); flex-shrink: 0;
+}
+.call-actions :is(.mic-switch, .reconnect, .interrupt) {
+  width: 72px; height: 72px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 0 0 5px var(--ink), 0 0 0 6px var(--hair);
+}
+.call-actions :is(.mic-switch, .reconnect, .interrupt):hover { background: #007660; color: #fff; }
+.call-actions .mic-switch svg { width: 28px; height: 28px; }
+.call-actions .interrupt { flex-direction: column; gap: 0; font-size: 12px; }
+.call-actions .hangup, .mini-call .hangup:not(.reopen) { background: #feb7c9; color: #441d33; border-color: #76304b8a; }
+.hangup svg { fill: currentColor; stroke-width: .9; }
+.mic-switch[aria-pressed=true] { background: var(--card); color: var(--paper); }
+.mini-call { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; animation: appear .3s; }
+.mini-call .reopen { flex: 1; min-width: 0; justify-content: flex-start; gap: 13px; color: var(--accent); }
+.mini-call .reopen span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini-call .ink-tide { height: 44px; width: 100px; margin-bottom: 9px; flex-shrink: 0; }
+.mini-call button:not(.reopen) { width: 42px; height: 42px; }
+@media (max-width: 840px), (max-height: 600px) {
+  .compose .entry-line, .active .compose .entry-line { gap: 4px; padding: 6px 7px 6px 10px; min-height: 58px; border-radius: 12px; }
+  .compose .entry-line .stub { margin-block: -6px; padding: 6px 0 6px 9px; }
+  .compose .entry-line textarea, .active .compose .entry-line textarea { font-size: 16px; padding-inline: 5px 0; }
+  .tools .extras .plus { min-width: 29px; min-height: 29px; }
+  .entry-line .tools .send.dial { height: 43px; gap: 6px; padding-inline: 11px; font-size: 14px; }
+  .entry-line .tools .send.dial svg { width: 20px; height: 20px; }
+  .mini-call .ink-tide { width: 62px; }
+  .mini-call, .mini-call .reopen { gap: 7px; font-size: 14px; }
+  .mini-call time { font-size: 12px; }
+  .call-sheet { grid-template-rows: 38% 1fr; }
+  .grip { width: 38px; }
+  .call-print { max-height: 94%; }
+  .call-top time { font-size: 12px; padding: 4px 9px; gap: 5px; }
+  .call-top button { width: 41px; height: 41px; }
+  .call-paper .ink-tide { height: 21dvh; }
+  .subtitles { width: 88%; }
+  .voice-byline { font-size: 13px; gap: 10px; }
+  .call-actions { margin-top: 3.5dvh; margin-bottom: max(6dvh, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) {
+  .entry-line .dial span { display: none; }
+  .entry-line .tools .send.dial { height: 42px; width: 42px; padding: 0; }
+  .entry-line .tools .send.dial svg { width: 23px; height: 23px; }
+  .entry-line .tools:has(.undo) .random { display: none; }
+}
+@media (max-height: 560px) {
+  .call-sheet { grid-template-rows: 29% 1fr; }
+  .voice-byline { margin-top: -1dvh; }
+  .call-paper .ink-tide { height: 16dvh; }
+  .call-actions button, .call-actions :is(.mic-switch,.interrupt,.reconnect) { width: 48px; height: 48px; }
+  .call-actions .interrupt span, .grip, .previous { display: none; }
+  .call-actions { margin: 14px auto max(14px,env(safe-area-inset-bottom)); }
+  .subtitle { font-size: 20px; }
+}
+
+.voice-strip, .voice-strip button, .pick-voice { display: flex; align-items: center; justify-content: center; }
+.voice-strip { gap: 18px; font-size: 14px; min-height: 40px; margin: 5px 0; color: var(--accent); }
+.voice-strip button, .pick-voice { min-height: 40px; gap: 6px; padding-inline: 5px; }
+.pick-voice { position: relative; }
+.pick-voice:focus-within { outline: 1px solid; }
+.pick-voice select { opacity: 0; font-size: 16px; position: absolute; inset: 0; width: 100%; cursor: pointer; }
+.pick-voice:has(:disabled) { opacity: .65; }
+.voice-strip + .call-actions { margin-top: .8dvh; }
+.voice-list { display: grid; gap: 3px; margin-bottom: 15px; }
+.voice-list button { gap: 13px; height: 56px; justify-content: flex-start; border-bottom: 1px solid var(--line); }
+.voice-list button[aria-pressed=true] { color: var(--accent); }
+.voice-list b { font: 600 18px var(--song); }
+.voice-list i { font-size: 21px; color: var(--accent); }
+.voice-list small { font-size: 12px; }
+.voice-list span { display: grid; place-items: center; margin-left: auto; border: 1px solid var(--hair); border-radius: 50%; width: 35px; height: 35px; }
+.voice-list [data-playing=true] { color: var(--paper); background: var(--pink); }
+@media (max-height: 720px) {
+  .call-paper .ink-tide { height: 15dvh; }
+  .voice-strip { margin-block: 1px; }
+  .voice-strip + .call-actions { margin-bottom: max(20px,env(safe-area-inset-bottom)); }
+  .voice-list button { height: 46px; }
+}
+@media (max-height: 510px) {
+  .call-paper .ink-tide { height: 10dvh; }
+  .voice-strip { font-size: 13px; }
+}

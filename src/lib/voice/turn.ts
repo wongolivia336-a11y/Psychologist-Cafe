@@ -1,0 +1,46 @@
+// Hold a short pause after a final fragment, so a breath needn't start a new turn.
+export function collectTurn(preview: (text: string) => void, commit: (text: string) => void) {
+  let final = "", interim = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function clear() {
+    clearTimeout(timer);
+    final = interim = "";
+  }
+  function flush() {
+    const words = (final + interim).trim();
+    clear();
+    if (words) commit(words);
+  }
+  function update(fragment: string, complete: boolean) {
+    if (!fragment || (!complete && fragment === interim)) return;
+    if (complete) {
+      final += fragment;
+      interim = "";
+    } else interim = fragment;
+    clearTimeout(timer);
+    preview(final + interim);
+    if (complete) timer = setTimeout(flush, 520);
+  }
+  return { update, clear, flush };
+}
+
+// The model streams arbitrary UTF-8 chunks. Speak each finished phrase just once.
+export function splitSpeech(text: string, done = false, first = true) {
+  const parts: string[] = [];
+  let offset = 0;
+  for (const match of text.matchAll(/[。！？!?；\n]+[”」』）]?|[，、：]/g)) {
+    const end = match.index! + match[0].length;
+    // Let the first natural pause start audio while the rest is synthesized.
+    const threshold = first && parts.length === 0 && match[0] === "，" ? 9 : 20;
+    if (/[，、：]/.test(match[0]) && end - offset < threshold) continue;
+    parts.push(text.slice(offset, end));
+    offset = end;
+  }
+  if (done) parts.push(text.slice(offset));
+  return {
+    phrases: parts.flatMap(part => part.match(/[\s\S]{1,120}/gu) ?? [])
+      .map(s => s.replace(/[*#_\x60]/g, "").trim())
+      .filter(s => /[\p{L}\p{N}]/u.test(s)),
+    tail: done ? "" : text.slice(offset),
+  };
+}

@@ -3,12 +3,16 @@ import type { Line } from "./useConversation";
 import type { Source } from "@/lib/ai/contract";
 import { guestById, type GuestId } from "@/lib/guests";
 import { NOTE_LENGTH } from "@/lib/notes";
+import { preferredVoice } from "@/lib/voice/voices";
+import { usePlayback } from "./Voices";
 import { Icon, Mark } from "./Icon";
 import { Notebook } from "./Notebook";
 import { Reading } from "./Reading";
 import { Receipt } from "./Receipt";
 
-export function Thread({ lines, busy }: { lines: Line[]; busy: boolean }) {
+export function Thread({ lines, busy, pauseAudio }: { lines: Line[]; busy: boolean; pauseAudio: boolean }) {
+  const playback = usePlayback();
+  useEffect(() => { if (pauseAudio || busy) playback.stop(); }, [pauseAudio, busy]);
   const [saving, save] = useState<{ guest: GuestId; text: string }>();
   const [reading, read] = useState<Source[]>();
   const [receipt, print] = useState<Line>();
@@ -56,10 +60,16 @@ export function Thread({ lines, busy }: { lines: Line[]; busy: boolean }) {
                 {sources.length > 1 && <small>+{sources.length - 1}</small>}<Icon name="next" size={13}/>
               </button> : null}
               {bookmark}
+              {!pauseAudio && <button type="button" className="icon" disabled={busy}
+                onClick={() => playback.play(String(i), line.content, preferredVoice(line.view))}
+                aria-label={playback.active === String(i) ? "停止朗读" : "朗读回复"} title="朗读回复">
+                <Icon name={playback.active === String(i) ? "stop" : "speaker"} size={17}/>
+              </button>}
               <button className="icon" title="带走小票" aria-label="小票" onClick={() => print(line)}><Icon name="ticket" size={17}/></button>
             </div>}
           </article>;
         })}
+        {playback.issue && <p role="alert">{playback.issue}</p>}
       </div>
     </div>
     {saving && <Notebook draft={saving} onClose={() => save(undefined)}/>}

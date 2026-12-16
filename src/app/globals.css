@@ -1,10 +1,10 @@
 @import "./desk.css";
 
 :root {
-  --ink: #faf9f6;
-  --paper: #262924;
+  --ink: #fbefcf;
+  --paper: #0a342e;
   --muted: #6a6d64;
-  --accent: #99512f;
+  --accent: #007660;
   --line: #292f261f;
   --raised: #eeefeb;
   --field: #fff;
@@ -36,7 +36,7 @@ button:disabled { opacity: .5; cursor: default; }
 button:enabled:hover, a:not(.primary,.wordmark):hover { color: var(--accent); }
 button:enabled:active, .primary:active { transform: scale(.97); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-::selection { background: #cd603742; }
+::selection { background: #10b48e45; }
 svg { flex-shrink: 0; display: block; }
 textarea { resize: vertical; border-radius: 6px; padding: 12px; border: 1px solid var(--line); background: var(--ink); width: 100%; }
 textarea::placeholder { color: var(--muted); }
@@ -62,7 +62,6 @@ input[type=checkbox] { width: 18px; height: 18px; }
 .wordmark { gap: 10px; white-space: nowrap; }
 .wordmark strong { font-size: 24px; letter-spacing: .09em; }
 .wordmark svg { transition: transform .65s ease; }
-.wordmark:hover svg { transform: rotate(45deg); }
 nav { gap: clamp(22px,2.3vw,38px); font-size: 14px; }
 nav > button, .appearance-trigger { min-height: 44px; }
 .nav-split { height: 17px; width: 1px; background: var(--line); }

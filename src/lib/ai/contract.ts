@@ -3,6 +3,8 @@ import { NOTE_LENGTH } from "../notes";
 import type { Ranking } from "./reading";
 
 export const requestSchema = z.object({
+  voice: z.boolean().optional(),
+  showOpening: z.boolean().optional(),
   personaId: z.string().min(1).max(40).default("all"),
   messages: z.array(z.object({
     role: z.enum(["user", "assistant"]),
@@ -36,7 +38,7 @@ export type Source = {
 };
 
 export type StreamEvent =
-  | { event: "text"; data: { text: string } }
+  | { event: "text"; data: { text: string; silent?: boolean } }
   | { event: "sources"; data: Source[] }
   | { event: "error"; data: { message: string } }
   | { event: "done"; data: { mode: "live" | "local" | "fallback" | "memory" | "quiet" | "crisis";

@@ -1,0 +1,130 @@
+import { greeting, type Voice } from "./voices";
+
+export type Clip = AudioBuffer | null;
+
+// Open the sound device on the original tap, not after a network round trip.
+// Separate from the 16 kHz input graph so playback keeps its full bandwidth.
+export function createSpeaker() {
+  let audio: AudioContext | undefined;
+  let meter: AnalyserNode | undefined;
+  let fallback = false;
+  try {
+    audio = new AudioContext();
+    meter = audio.createAnalyser();
+    meter.fftSize = 1024;
+    meter.connect(audio.destination);
+    wake();
+  } catch { /* Try the system voice if Web Audio is unavailable. */ }
+
+  function wake() {
+    if (audio?.state === "suspended") void audio.resume().catch(() => {});
+    window.speechSynthesis?.getVoices();
+  }
+
+  async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {
+    const welcome = text === greeting;
+    if (!audio || (!welcome && fallback)) return null;
+    try {
+      const response = await fetch(welcome ? "/audio/" + voice + ".wav" : "/api/voice", {
+        ...(!welcome && {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voice, text }),
+        }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(welcome ? 4000 : 20000)]),
+      });
+      if (!response.ok) {
+        if (response.status === 503) fallback = true;
+        return null;
+      }
+      const buffer = await audio.decodeAudioData(await response.arrayBuffer());
+      if (buffer.duration < .08 || !buffer.getChannelData(0).some(sample => Math.abs(sample) > .001)) return null;
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  async function play(clip: Clip, text: string, signal: AbortSignal, started: (meter?: AnalyserNode) => void) {
+    if (signal.aborted) return false;
+    if (clip && audio && meter) {
+      try {
+        if (audio.state !== "running") {
+          await Promise.race([audio.resume(), new Promise(resolve => setTimeout(resolve, 900))]);
+        }
+        if (signal.aborted) return false;
+        if (audio.state === "running") {
+          const source = audio.createBufferSource();
+          source.buffer = clip;
+          source.connect(meter);
+          const playing = meter;
+          return await new Promise<boolean>((resolve, reject) => {
+            function finish(ok: boolean) {
+              signal.removeEventListener("abort", cancel);
+              clearTimeout(timer);
+              source.onended = null;
+              source.disconnect();
+              resolve(ok);
+            }
+            function cancel() {
+              finish(false);
+              source.stop();
+            }
+            const timer = setTimeout(cancel, clip.duration * 1000 + 2200);
+            signal.addEventListener("abort", cancel, { once: true });
+            source.onended = () => finish(true);
+            try {
+              source.start();
+              started(playing);
+            } catch (e) {
+              reject(e);
+              finish(false);
+            }
+          });
+        }
+      } catch { /* The output device changed. Retry with the device reader. */ }
+    }
+    return deviceSpeech(text, signal, () => started());
+  }
+
+  return { prepare, play, wake, close() { void audio?.close(); } };
+}
+export type Speaker = ReturnType<typeof createSpeaker>;
+
+// Some embedded browsers fire only "end" without ever starting a voice.
+function deviceSpeech(text: string, signal: AbortSignal, started: () => void) {
+  const synth = window.speechSynthesis;
+  if (signal.aborted || !synth || !window.SpeechSynthesisUtterance) return false;
+  return new Promise<boolean>(resolve => {
+    const line = new SpeechSynthesisUtterance(text);
+    line.lang = "zh-CN";
+    const voices = synth.getVoices().filter(v => /^zh[-_](CN|Hans)/i.test(v.lang));
+    const voice = voices.find(v => /natural|neural|premium/i.test(v.name)) || voices[0];
+    if (voice) line.voice = voice;
+    let began = false;
+    let timer = window.setTimeout(cancel, 3500);
+    function finish(ok: boolean) {
+      signal.removeEventListener("abort", cancel);
+      window.clearTimeout(timer);
+      line.onstart = line.onend = line.onerror = null;
+      resolve(ok);
+    }
+    function cancel() {
+      finish(false);
+      synth.cancel();
+    }
+    line.onstart = () => {
+      began = true;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(cancel, Math.max(8000, text.length * 650));
+      started();
+    };
+    line.onend = () => finish(began);
+    line.onerror = () => finish(false);
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      if (synth.paused) synth.resume();
+      synth.speak(line);
+    } catch { finish(false); }
+  });
+}
