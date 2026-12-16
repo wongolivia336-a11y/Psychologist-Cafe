@@ -1,9 +1,10 @@
+import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import type { GuestId } from "@/lib/guests";
 import { createReceiver } from "@/lib/voice/receiver";
 import { createReader } from "@/lib/voice/reader";
 import { createSpeaker } from "@/lib/voice/speaker";
-import { greeting, preferredVoice, rememberVoice, type Voice } from "@/lib/voice/voices";
+import { greetingFor, preferredVoice, rememberVoice, type Voice } from "@/lib/voice/voices";
 import { collectTurn } from "@/lib/voice/turn";
 
 type Phase = "connecting" | "loading" | "listening" | "thinking" | "speaking" | "error";
@@ -25,9 +26,9 @@ type View = {
 };
 type Ask = (words: string, spoken: boolean, delta: (chunk: string) => void) => Promise<boolean | undefined>;
 
-function conversation(seat: GuestId, from: number, render: (view: View) => void, ask: Ask, stop: () => void) {
+function conversation(en: boolean, seat: GuestId, from: number, render: (view: View) => void, ask: Ask, stop: () => void) {
   let view: View = {
-    phase: "connecting", from, voice: preferredVoice(seat), muted: false,
+    phase: "connecting", from, voice: preferredVoice(seat, en), muted: false,
     pending: false, heard: "", reply: "", phrase: "", error: "", noAudio: false,
   };
   let ended = false;
@@ -60,7 +61,7 @@ function conversation(seat: GuestId, from: number, render: (view: View) => void,
       mic.close();
       update({ phase: "error", pending: false, error, meter: undefined, playback: undefined });
     },
-  });
+  }, en);
   function listen() {
     if (ended || view.phase === "error") return;
     update({ phase: "listening", phrase: "", playback: undefined });
@@ -98,7 +99,7 @@ function conversation(seat: GuestId, from: number, render: (view: View) => void,
       rememberVoice(seat, voice);
       update({ voice });
     }
-    newReader().append(view.reply || greeting, true);
+    newReader().append(view.reply || greetingFor(voice), true);
   }
   async function send(words: string, spoken: boolean) {
     if (ended || !view.meter || generating || !words.trim()) return false;
@@ -150,6 +151,7 @@ function conversation(seat: GuestId, from: number, render: (view: View) => void,
 }
 
 export function useVoiceCall(seat: GuestId, lineCount: number, ask: Ask, stop: () => void) {
+  const { en } = useLanguage();
   const [view, display] = useState<View>();
   const [mini, minimize] = useState(false);
   const session = useRef<ReturnType<typeof conversation> | null>(null);
@@ -171,7 +173,7 @@ export function useVoiceCall(seat: GuestId, lineCount: number, ask: Ask, stop: (
   }, []);
   function start() {
     hangup();
-    const call = session.current = conversation(seat, lineCount, display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
+    const call = session.current = conversation(en, seat, lineCount, display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
     void call.connect();
   }
   if (!view) return { start, phase: undefined, hangup } as const;

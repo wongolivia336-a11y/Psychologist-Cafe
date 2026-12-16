@@ -141,7 +141,7 @@ it("decodes llama.cpp chunks, keeps references in range, and signs the result", 
   vi.stubEnv("CAFE_RANKER","local");
   const req = input("为什么连休息都让我有负罪感？");
   const mock = vi.fn(async () => new Response(
-    ["休息也被打分了[", "1]。", "还会怎样？[99]"].map(content =>
+    ["休息也被打分了 ", "[", "1]", "。", "还会怎样？[99]"].map(content =>
       "data: " + JSON.stringify({ choices:[{delta:{content}}] }) + "\n\n").join("") + "data: [DONE]\n\n"
   ));
   vi.stubGlobal("fetch", mock);

@@ -1,4 +1,4 @@
-import { greeting, type Voice } from "./voices";
+import { greetingFor, type Voice } from "./voices";
 
 export type Clip = AudioBuffer | null;
 
@@ -22,7 +22,7 @@ export function createSpeaker() {
   }
 
   async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {
-    const welcome = text === greeting;
+    const welcome = text === greetingFor(voice);
     if (!audio || (!welcome && fallback)) return null;
     try {
       const response = await fetch(welcome ? "/audio/" + voice + ".wav" : "/api/voice", {
@@ -97,8 +97,9 @@ function deviceSpeech(text: string, signal: AbortSignal, started: () => void) {
   if (signal.aborted || !synth || !window.SpeechSynthesisUtterance) return false;
   return new Promise<boolean>(resolve => {
     const line = new SpeechSynthesisUtterance(text);
-    line.lang = "zh-CN";
-    const voices = synth.getVoices().filter(v => /^zh[-_](CN|Hans)/i.test(v.lang));
+    const en = !/\p{Script=Han}/u.test(text) && /[a-z]/i.test(text);
+    line.lang = en ? "en-US" : "zh-CN";
+    const voices = synth.getVoices().filter(v => en ? /^en/i.test(v.lang) : /^zh[-_](CN|Hans)/i.test(v.lang));
     const voice = voices.find(v => /natural|neural|premium/i.test(v.name)) || voices[0];
     if (voice) line.voice = voice;
     let began = false;

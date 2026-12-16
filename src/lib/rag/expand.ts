@@ -183,6 +183,15 @@ export function expandQuery(query: string, targetLangs: string[]): string {
   const extra = new Set<string>();
 
   if (targetLangs.includes("de")) {
+    const english: Record<string, string> = {
+      intentionality: "Intentionalität Intention", meaning: "Bedeutung", expression: "Ausdruck",
+      intuition: "Anschauung", fulfilment: "Erfüllung", fulfillment: "Erfüllung", truth: "Wahrheit",
+      evidence: "Evidenz", psychologism: "Psychologismus", perception: "Wahrnehmung",
+      attention: "Aufmerksamkeit", consciousness: "Bewußtsein", logic: "Logik",
+    };
+    for (const word of query.toLowerCase().match(/[a-z]+/g) ?? []) {
+      if (Object.hasOwn(english, word)) extra.add(english[word]);
+    }
     for (const [zh, de] of Object.entries(ZH_TO_DE)) {
       if (query.includes(zh)) for (const t of de) extra.add(t);
     }

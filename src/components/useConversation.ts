@@ -1,12 +1,14 @@
+import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest, type GuestId } from "@/lib/guests";
 import type { ChatMessage, Source, StreamEvent, TurnInput } from "@/lib/ai/contract";
 import { ask } from "@/lib/ai/client";
 
 type Mode = Extract<StreamEvent, { event: "done" }>["data"]["mode"];
-export type Line = ChatMessage & { view: GuestId; sources?: Source[]; mode?: Mode; recalled?: number };
+export type Line = ChatMessage & { view: GuestId; language?: "zh" | "en"; sources?: Source[]; mode?: Mode; recalled?: number };
 
 export function useConversation(initialView: Guest) {
+  const { t, lang } = useLanguage();
   const key = "cafe:session:" + initialView.id;
   // Keep the existing home storage key so older tabs retain their draft and seat.
   const first = initialView.id === "all" ? guestById("beauvoir")! : initialView;
@@ -63,19 +65,19 @@ export function useConversation(initialView: Guest) {
     const request = new AbortController();
     controller.current = request;
     spoken.current = !!call?.spoken;
-    const user: Line = { role: "user", content: text.trim(), view: guest.id };
+    const user: Line = { role: "user", content: text.trim(), view: guest.id, language: lang };
     let start = lines.length;
     while (start > 0 && lines[start - 1].view === guest.id && lines[start - 1].mode !== "crisis") start--;
     const prior = lines.slice(start)
       .map(({ role, content, receipt }) => ({ role, content, receipt }));
-    let answer: Line = { role: "assistant", content: "", view: guest.id };
+    let answer: Line = { role: "assistant", content: "", view: guest.id, language: lang };
     setBusy(true);
     setError("");
     if (!call?.spoken) write("");
     setLines([...lines, user, answer]);
     try {
       await ask({
-        personaId: guest.id, voice: !!call, showOpening: lines.length === 0, ...context,
+        language: lang, personaId: guest.id, voice: !!call, showOpening: lines.length === 0, ...context,
         messages: [...prior.slice(-30), user],
       }, request.signal, frame => {
         if (request.signal.aborted) return;
@@ -103,7 +105,7 @@ export function useConversation(initialView: Guest) {
         if (!call?.spoken) write(current => current || text);
       }
       if (!request.signal.aborted) {
-        setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : call?.spoken ? "网络中断，请再说一次。" : "网络中断，内容已放回输入框。");
+        setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : call?.spoken ? t("网络中断，请再说一次。", "Connection lost. Please say that again.") : t("网络中断，内容已放回输入框。", "Connection lost. Your draft is back in the box."));
       }
       return false;
     } finally {

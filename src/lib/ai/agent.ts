@@ -7,7 +7,7 @@ import { localReply } from "./local";
 import { compose } from "./model";
 import { composeLocal, LlamaUnavailable } from "./llama";
 import { provider } from "./provider";
-import { memoryLookup } from "./context";
+import { asksForSource, memoryLookup } from "./context";
 import { selectReadings, readings } from "./reading";
 
 type Emit = (event: StreamEvent) => void;
@@ -16,6 +16,7 @@ export function routeTurn(input: TurnInput) {
   const text = input.messages.at(-1)!.content;
   const risk = detectCrisis([input.memory?.label, input.memory?.object, text].filter(Boolean).join("\n")).level;
   if (risk === "hard") return "crisis";
+  if (/^(?:let[’\x27]s sit (?:quietly|in silence)|no reply|just sit with me|don[’\x27]t reply)[.! ]*$/i.test(text.trim())) return "quiet";
   if (/^(?:我|请|先|想|现在|暂时|就|让我们|我们|只想|一起|今天|，|\s){0,8}(?:不想说话|不说话|不用回答|不用回复|沉默|安静一会|静一静|静静坐)(?:[儿吧了。！\s]|一会|一下|[，,]|$)/.test(text)) return "quiet";
   return risk === "soft" ? "gentle" : "discuss";
 }
@@ -26,7 +27,11 @@ export async function runTurn(
 ) {
   signal.throwIfAborted();
   if (route === "crisis" || route === "quiet") {
-    emit({ event: "text", data: { text: route === "crisis" ? crisisMessage() : "（我们安静地坐了一会儿。）", silent: route === "quiet" } });
+    const quiet = input.language === "en" ? "(We sit quietly for a moment.)" : "（我们安静地坐了一会儿。）";
+    const text = route === "quiet" ? quiet : input.language === "en"
+      ? "I’m here with you. Are you safe right now? If you might be in immediate danger, please call local emergency services and reach out to someone nearby who can stay with you."
+      : crisisMessage();
+    emit({ event: "text", data: { text, silent: route === "quiet" } });
     emit({ event: "done", data: { mode: route } });
     return;
   }
@@ -40,6 +45,19 @@ export async function runTurn(
   }
   const { sources, ranking, encoded } = await selectReadings(persona, input, signal, localOnly);
   signal.throwIfAborted();
+  const question = input.messages.at(-1)!.content.trim();
+  if (!soft && asksForSource(question)) {
+    const i = sources.findIndex(s => s.meta.license === "reading-guide" || s.meta.license === "public-domain");
+    const hit = sources[i];
+    const en = input.language === "en";
+    const text = hit ? (en ? "Related reading · " : "相关篇章 · ") + [hit.meta.author, hit.meta.title, hit.section].join(" · ") +
+      (hit.meta.license === "reading-guide" ? "\n\n" + hit.text : "")
+      : en ? "I don’t have a verified passage for that point." : "这句话我还没有能核对的原著位置。";
+    emit({ event: "text", data: { text } });
+    if (sources.length) emit({ event: "sources", data: readings(sources, hit ? [String(i + 1)] : []) });
+    emit({ event: "done", data: { mode: "local", ranking, encoded } });
+    return;
+  }
   let filter = new StreamingFilter();
   let sent = "";
   const publish = (text: string) => {
@@ -73,7 +91,7 @@ export async function runTurn(
   publish(filter.flush());
   if (filter.violations.length) refs = [];
   if (!sent.trim() && mode === "live" && !filter.violations.length) throw new Error("Empty model response");
-  if (!sent.trim()) publish("我们先在这里停一停。");
+  if (!sent.trim()) publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
   emit({ event: "done", data: { mode, ranking, encoded, provider: mode === "live" ? engine : undefined,
     receipt: mode === "live" ? signReply(persona, sent) : undefined } });

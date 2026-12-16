@@ -1,3 +1,4 @@
+import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 
 interface Recognition {
@@ -21,6 +22,7 @@ type SpeechWindow = Window & {
 
 // Dictation only edits the draft. Sending stays a separate, explicit gesture.
 export function useDictation(draft: string, write: (s: string) => void, notify: (s: string) => void) {
+  const { t, en } = useLanguage();
   const current = useRef<Recognition | null>(null);
   const original = useRef("");
   const [listening, listen] = useState(false);
@@ -43,25 +45,27 @@ export function useDictation(draft: string, write: (s: string) => void, notify: 
   function start() {
     const browser = window as SpeechWindow;
     const Receiver = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-    if (!Receiver) return notify("此浏览器没有语音识别，可用输入法的麦克风。");
+    if (!Receiver) return notify(t("此浏览器没有语音识别，可用输入法的麦克风。", "Try the microphone on your keyboard for dictation."));
     if (current.current) return;
     try {
       const mic = current.current = new Receiver();
       original.current = draft;
-      mic.lang = "zh-CN";
+      mic.lang = en ? "en-US" : "zh-CN";
       mic.interimResults = true;
       mic.continuous = true;
       mic.onspeechstart = () => { if (mic === current.current) speak(true); };
       mic.onspeechend = () => { if (mic === current.current) speak(false); };
       mic.onresult = event => {
         if (mic !== current.current) return;
-        const text = Array.from(event.results, r => r[0].transcript).join("");
-        write((original.current + text).slice(0, 3000));
+        const words = Array.from(event.results, r => r[0].transcript);
+        const next = en ? [original.current, ...words].map(s => s.trim()).filter(Boolean).join(" ")
+          : original.current + words.join("");
+        write(next.slice(0, 3000));
       };
       mic.onerror = event => {
         if (mic !== current.current) return;
-        notify(event.error === "not-allowed" ? "没有麦克风权限，可以继续打字。" :
-          event.error === "no-speech" ? "没有听到声音。" : "语音识别暂时不可用，可以继续打字。");
+        notify(event.error === "not-allowed" ? t("没有麦克风权限，可以继续打字。", "Microphone access is off. You can keep typing.") :
+          event.error === "no-speech" ? t("没有听到声音。", "No speech detected.") : t("语音识别暂时不可用，可以继续打字。", "Speech recognition is unavailable. You can keep typing."));
         cancel();
       };
       mic.onend = () => {
@@ -75,7 +79,7 @@ export function useDictation(draft: string, write: (s: string) => void, notify: 
       listen(true);
     } catch {
       cancel();
-      notify("语音识别暂时不可用，可以继续打字。");
+      notify(t("语音识别暂时不可用，可以继续打字。", "Speech recognition is unavailable. You can keep typing."));
     }
   }
 

@@ -29,3 +29,4 @@ install.log
 public/voice-cn-0.22.tar.gz
 data/tts/
 __pycache__/
+public/voice-en-0.15.tar.gz

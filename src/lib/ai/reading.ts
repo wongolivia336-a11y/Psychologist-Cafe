@@ -1,3 +1,6 @@
+import { guide, workTopics } from "../works";
+import { englishNotes } from "../english-notes";
+import { guestById } from "../guests";
 import { retrieve, loadIndex } from "../rag/retrieve";
 import { mentionedAuthors, scoreConcepts } from "../library";
 import { parseLabel } from "../rag/sections";
@@ -9,14 +12,14 @@ import type { Chunk, Retrieved } from "../rag/types";
 import type { Persona } from "../personas";
 import type { TurnInput, Source } from "./contract";
 
-import { activeMessages, isFollowUp } from "./context";
+import { activeMessages, asksForSource, isFollowUp } from "./context";
 
 export function retrievalQuery(input: TurnInput) {
   const user = activeMessages(input.messages).filter(m => m.role === "user");
   const current = user.at(-1)!.content;
   const previous = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content))?.content : "";
   // Objects should inform a reference to them, never steer the next independent subject.
-  const situated = /桌上|这个|这张|这件|物件|颜色|照片/.test(current);
+  const situated = /桌上|这个|这张|这件|物件|颜色|照片|this (?:object|photo)|on the table|colou?r/i.test(current);
   return [previous?.slice(-420) || current.slice(-420), situated && input.memory?.object, situated && input.dish?.colors.join(" ")]
     .filter(Boolean).join(" ");
 }
@@ -37,7 +40,7 @@ function distinctSections(hits: Retrieved[]) {
 // Subject headings from the two volumes of Logische Untersuchungen narrow a lexical
 // tie. Keep the best global hit as well when a question crosses investigations.
 const headings: [string, RegExp][] = [
-  ["Prolegomena", /逻辑|规律|规范科学|相对主义|心理主义|矛盾律|思维经济/],
+  ["Prolegomena", /逻辑|规律|psychologism|规范科学|相对主义|心理主义|矛盾律|思维经济/],
   ["VI. Untersuchung", /范畴|充实|代现|明见|感性直观|知觉判断|客体化/],
   ["V. Untersuchung", /意向|行为|意识|表象|质料|质性|内知觉/],
   ["IV. Untersuchung", /语法|悖谬|无意义|不成句|荒谬|独立含义/],
@@ -48,14 +51,46 @@ const headings: [string, RegExp][] = [
 
 function asksForOriginals(query: string) {
   const text = query.replaceAll("意识形态", "").replaceAll("无意识", "");
-  return /胡塞尔|逻辑研究|原文|原著|§|[äöüß]|ung\b/i.test(text)
+  return /胡塞尔|逻辑研究|原文|原著|§|[äöüß]|ung\b|husserl|logical investigations|psychologism|intentionality|\b(?:evidence|meaning|intuition|expression)\b/i.test(text)
     || Object.keys(ZH_TO_DE).some(term => term.length > 1 && text.includes(term));
+}
+
+export function workSearch(query: string, en: boolean, scope?: string[]) {
+  const authors = mentionedAuthors(query);
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const term = normalize(query);
+  return workTopics.flatMap(section => {
+    const hit = guide(section, en)!;
+    if (scope?.length && !scope.includes(hit.philosopher)) return [];
+    if (authors.length && !authors.some(id => id === hit.philosopher)) return [];
+    const shortTitle = hit.meta.sourceId === "anxiety" && /^(焦虑|anxiety)$/.test(term);
+    const named = shortTitle || hit.tags.slice(2).some(t => {
+      // A common modal phrase only identifies Žižek’s essay in a title context.
+      if (hit.meta.sourceId === "may" && term !== normalize(t) && !authors.length && !/[《》!！]|essay|article|文章/i.test(query)) return false;
+      return term.includes(normalize(t));
+    });
+    const topic = hit.tags.slice(0, 2).some(t => term.includes(normalize(t)));
+    const quote = term.length >= 6 && hit.meta.quote && normalize(hit.meta.quote).includes(term);
+    const score = (named ? 10 : 0) + (quote ? 8 : 0) + (topic ? 4 : 0) + (authors.length ? 1 : 0);
+    return score ? [{ ...hit, score }] : [];
+  }).sort((a, b) => b.score - a.score);
+}
+
+function localize(hit: Retrieved, en: boolean): Retrieved {
+  if (!en || hit.meta.license !== "original-summary") return hit;
+  const entry = englishNotes[hit.section];
+  const guest = guestById(hit.philosopher);
+  if (!entry || !guest) return hit;
+  return { ...hit, section: entry.title, text: entry.text, question: entry.question,
+    meta: { ...hit.meta, title: "Reading notes", author: guest.latin, lang: "en" } };
 }
 
 export async function prepareReadings(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
   const query = retrievalQuery(input);
   const authors = persona.id === "all" ? mentionedAuthors(query) : [];
   const scope: string[] = authors.length ? authors : persona.corpus;
+  const en = input.language === "en";
+  const requested = workSearch(query, en, scope);
   const { chunks, concepts } = await loadIndex();
   const cards = chunks.filter(c => c.meta.license === "original-summary" && scope.includes(c.philosopher));
   const semantic = concepts && process.env.CAFE_ENCODER !== "off" && query.length >= 4
@@ -86,7 +121,7 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
   }).sort((a, b) => b.score - a.score);
   const matched = scored.filter(c => c.score >= 2);
   const top = matched[0];
-  const comparing = /比较|区别|对比|不同之处|分别|异同/.test(query) || authors.length > 1;
+  const comparing = /比较|区别|对比|不同之处|分别|异同|compare|difference|contrast|versus/i.test(query) || authors.length > 1;
   const second = comparing
     ? matched.find(h => h.id !== top?.id && (authors.length < 2 || h.philosopher !== top?.philosopher))
     : matched.find(h => h.id !== top?.id && h.score >= Math.max(4, top.score * 0.65));
@@ -99,14 +134,21 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
   const originals = distinctSections([...within.slice(0, 1), ...originalHits]);
   const primary = scholarly && (!top || top.philosopher === "husserl" || !!unit || /胡塞尔|原著|原文/.test(query));
   const selections = [top, comparing && second, ...(primary ? originals : []), second].filter((h): h is Retrieved => !!h);
-  const local = distinctSections(selections).slice(0, 3);
+  const direct = requested.find(hit => hit.score >= 8);
+  const linked = top && guide(top.section, en);
+  const work = linked && (!direct || linked.meta.sourceId === direct.meta.sourceId) ? linked : direct;
+  const current = input.messages.at(-1)!.content;
+  const asksWork = asksForSource(current) || /出处|哪[本篇]|哪一[章节篇本]|原著|原文|书里|哪里写|which (?:work|book|chapter)|source|passage|original text/i.test(current);
+  const preferWork = work && (asksWork || (direct && (top?.score ?? 0) < 100));
+  const order = preferWork ? [work, ...selections] : [...selections.slice(0, 2), work, ...selections.slice(2)];
+  const local = distinctSections(order.filter((s): s is Retrieved => !!s)).slice(0, 3).map(hit => localize(hit, en));
 
   // Share this same shortlist between the experiment and production. On an unfamiliar
   // paraphrase the small catalogue fits in one request, so Jev can recover an unseen tag.
   const candidates = distinctSections([
-    ...local, ...(scholarly ? originals.slice(0, 7) : []), ...scored.slice(0, top || scholarly ? 5 : 24),
+    ...local, ...(scholarly ? originals.slice(0, 7) : []), ...scored.slice(0, top || scholarly ? 5 : 24).map(hit => localize(hit, en)),
   ]);
-  return { query, local, candidates, pinned: (top?.score ?? 0) >= 100, encoded: !!similarities };
+  return { query, local, candidates, pinned: !!preferWork || (top?.score ?? 0) >= 100, encoded: !!similarities };
 }
 
 export type ReadingPlan = Awaited<ReturnType<typeof prepareReadings>>;
@@ -148,6 +190,7 @@ export async function readForTurn(persona: Persona, input: TurnInput, signal: Ab
 export function readings(chunks: Chunk[], refs: string[]): Source[] {
   return chunks.map(({ id, section, meta, text }, i) => ({
     id, section, title: meta.title, author: meta.author, license: meta.license,
+    year: meta.year, translator: meta.translator, quote: meta.quote, lang: meta.lang,
     sourcePage: meta.sourcePage?.startsWith("https://") ? meta.sourcePage : undefined,
     excerpt: meta.license === "licensed-private" ? "" : text.slice(0, 480),
     used: refs.includes(String(i + 1)),

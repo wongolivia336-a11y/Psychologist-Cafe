@@ -46,7 +46,7 @@ export async function compose(
     throw new Error("Incomplete turn");
   }
   const plan = normalizeTurnPlan(tool.input, sources.length);
-  const text = renderTurnPlan(plan);
+  const text = renderTurnPlan(plan, input.language === "en");
   if (!text.startsWith(prefix)) throw new Error("Inconsistent turn");
   onText(text.slice(prefix.length));
   return plan.sourceRefs;

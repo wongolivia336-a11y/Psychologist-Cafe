@@ -1,3 +1,5 @@
+import { useLanguage } from "./Language";
+import { displayName, prompts } from "@/lib/locale";
 import { memo, type ReactNode } from "react";
 import { guestById, perspectives, opening, type Guest } from "@/lib/guests";
 import { distance, wrap } from "@/lib/turntable";
@@ -6,7 +8,7 @@ import { useTurntable } from "./useTurntable";
 
 const seats = ["beauvoir", "merleau-ponty", "husserl", "lacan", "zizek"].map(id => guestById(id)!);
 
-const seatName = (g: Guest) => g.id === "all" ? g.field : g.name;
+const seatName = (g: Guest, en: boolean) => !en && g.id === "all" ? g.field : displayName(g, en, true);
 
 // Each seat has a static, screen-printed spread. Keep the faces off the rotating layer.
 const Terrace = memo(function Terrace({ index }: { index: number }) {
@@ -42,6 +44,7 @@ const ticks = Array.from({ length: 89 }, (_, i) => {
 });
 
 function Rim({ phase, disabled, seek }: { phase: number; disabled: boolean; seek: (i: number) => void }) {
+  const { en, t } = useLanguage();
   return <>
     <svg className="lip" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <path d={arc + "V102H0Z"} fill="currentColor"/>
@@ -63,10 +66,10 @@ function Rim({ phase, disabled, seek }: { phase: number; disabled: boolean; seek
         return <button key={g.id} className="seat-dot" disabled={disabled} data-drag
           style={{left: (50 + 100 * Math.sin(a)) + "%", top: 746.41 * (1 - Math.cos(a)) + "%",
             opacity: Math.min(1, (2.5 - Math.abs(d)) * 4)}}
-          onClick={() => seek(i)} title={g.name} aria-label={`转到${g.short}`}>
+          onClick={() => seek(i)} title={seatName(g, en)} aria-label={t("转到", "Turn to ") + displayName(g, en)}>
           <span className="side-label" aria-hidden="true"
             style={{ rotate: (d * 7.85) + "deg", opacity: Math.max(0, Math.min(1, Math.abs(d) * 3 - 2, (1.78 - Math.abs(d)) * 4)) }}>
-            {g.short}
+            {displayName(g, en)}
           </span>
           <i style={{scale: 1 + Math.max(0, 1 - Math.abs(d) * 1.8)}}/>
         </button>;
@@ -86,6 +89,7 @@ type Props = {
 };
 
 export default function RoundTable({ guest, choose, busy, quiet, active, children }: Props) {
+  const { en, t } = useLanguage();
   const index = Math.max(0, seats.findIndex(g => g.id === guest.id));
   const locked = busy || quiet;
   const { phase, moving, advance, seek, bind } = useTurntable(index, seats.length, locked, i => choose(seats[i]));
@@ -96,38 +100,38 @@ export default function RoundTable({ guest, choose, busy, quiet, active, childre
     <div className="scene">
       <Terrace index={print}/>
       {!locked && [-1, 1].map(d => <button key={d} tabIndex={-1} data-drag
-        aria-label={`与${seats[wrap(print + d, seats.length)].short}交谈`}
+        aria-label={t("与", "Talk to ") + displayName(seats[wrap(print + d, seats.length)], en) + t("交谈", "")}
         className={d < 0 ? "left-seat" : "right-seat"} onClick={() => advance(d)}/>)}
     </div>
-    <section className="tabletop" aria-label="圆桌">
+    <section className="tabletop" aria-label={t("圆桌", "Round table")}>
       <Rim phase={phase} disabled={locked} seek={seek}/>
       <img className="tulip" src="/assets/cafe/tulip.webp" alt="" draggable={false}/>
       <img className="coffee" src="/assets/cafe/coffee.webp" alt="" draggable={false}/>
       {!quiet && <div className="selector">
-        <button type="button" aria-label="上一席" disabled={busy} onClick={() => advance(-1)}><Icon name="back" size={25}/></button>
-        <label className="seat-name" title="选择视角">
-          <span aria-live="polite" aria-atomic="true" className="sr">{seatName(guest)}</span>
+        <button type="button" aria-label={t("上一席", "Previous guest")} disabled={busy} onClick={() => advance(-1)}><Icon name="back" size={25}/></button>
+        <label className="seat-name" title={t("选择视角", "Choose a guest")}>
+          <span aria-live="polite" aria-atomic="true" className="sr">{seatName(guest, en)}</span>
           <span className="names" aria-hidden="true">
             {seats.map((g, i) => {
               const d = distance(phase, i, seats.length);
               return <span key={g.id} style={{ transform: `translateX(${d * 100}%) rotate(${d * 8}deg)`,
                 opacity: Math.max(0, 1 - Math.abs(d) * 1.12) }}>
-                {guest.id === "all" && !moving && i === index ? guest.field : g.name}
+                {guest.id === "all" && !moving && i === index ? seatName(guest, en) : seatName(g, en)}
               </span>;
             })}
           </span>
-          <select aria-label="选择视角" value={guest.id} disabled={busy || moving} onChange={e => {
+          <select aria-label={t("选择视角", "Choose a guest")} value={guest.id} disabled={busy || moving} onChange={e => {
             const next = guestById(e.target.value)!;
             if (next.id === "all" || guest.id === "all") choose(next);
             else seek(seats.indexOf(next));
           }}>
-            {perspectives.map(view => <option value={view.id} key={view.id}>{seatName(view)}</option>)}
+            {perspectives.map(view => <option value={view.id} key={view.id}>{seatName(view, en)}</option>)}
           </select>
         </label>
-        <button type="button" aria-label="下一席" disabled={busy} onClick={() => advance(1)}><Icon name="arrow" size={25}/></button>
+        <button type="button" aria-label={t("下一席", "Next guest")} disabled={busy} onClick={() => advance(1)}><Icon name="arrow" size={25}/></button>
       </div>}
       {!quiet && !active && <h1 className="opening" key={preview.id}>
-        {opening[preview.id].map(part => <span key={part}>{part}</span>)}
+        {(en ? prompts : opening)[preview.id].map(part => <span key={part}>{part}</span>)}
       </h1>}
       {children}
     </section>

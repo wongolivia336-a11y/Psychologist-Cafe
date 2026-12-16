@@ -21,7 +21,8 @@ type Events = {
 
 // A single live track for the meter and recognizer. Retire the recognizer for
 // each reply so even late events from the previous turn cannot be transcribed.
-export function createReceiver(events: Events) {
+export function createReceiver(events: Events, en = false) {
+  const join = (s: string) => en ? s.trim() : s.replace(/\s+/g, "");
   const browser = window as Window & { SpeechRecognition?: Engine; webkitSpeechRecognition?: Engine };
   const Native = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   let track: MediaStreamTrack | undefined;
@@ -52,10 +53,10 @@ export function createReceiver(events: Events) {
     if (model?.ready && node && audio) {
       const recognizer = local = new model.KaldiRecognizer(audio.sampleRate);
       recognizer.on("partialresult", m => {
-        if (local === recognizer && m.event === "partialresult") events.words(m.result.partial.replace(/\s+/g, ""), false);
+        if (local === recognizer && m.event === "partialresult") events.words(join(m.result.partial), false);
       });
       recognizer.on("result", m => {
-        if (local === recognizer && m.event === "result") events.words(m.result.text.replace(/\s+/g, ""), true);
+        if (local === recognizer && m.event === "result") events.words(join(m.result.text), true);
       });
       recognizer.on("error", () => { if (local === recognizer) unavailable(); });
     } else startNative();
@@ -69,7 +70,7 @@ export function createReceiver(events: Events) {
       model?.terminate();
       model = undefined;
       events.ready(meter);
-    } else events.error("暂时听不清，重新连接试试。");
+    } else events.error((en ? "Speech unavailable. Try reconnecting." : "暂时听不清，重新连接试试。"));
   }
 
   function startNative() {
@@ -79,7 +80,7 @@ export function createReceiver(events: Events) {
     try {
       const recognizer = native = new Native();
       recognizer.interimResults = recognizer.continuous = true;
-      recognizer.lang = "zh-CN";
+      recognizer.lang = en ? "en-US" : "zh-CN";
       recognizer.onresult = event => {
         if (native !== recognizer) return;
         let partial = "";
@@ -107,7 +108,7 @@ export function createReceiver(events: Events) {
     localTried = true;
     events.loading();
     try {
-      const url = new URL("/voice-cn-0.22.tar.gz", location.href).href;
+      const url = new URL(en ? "/voice-en-0.15.tar.gz" : "/voice-cn-0.22.tar.gz", location.href).href;
       const head = await fetch(url, { method: "HEAD", signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]) });
       if (!head.ok) throw Error();
       const [{ Model }] = await Promise.all([import("vosk-browser"), audio.audioWorklet.addModule("/cafe-microphone.js")]);
@@ -136,10 +137,10 @@ export function createReceiver(events: Events) {
     pause, listen,
     async connect() {
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
-        return events.error("请在支持麦克风的安全页面打开。");
+        return events.error((en ? "Microphone access needs a secure page." : "请在支持麦克风的安全页面打开。"));
       }
       try {
-        // Vosk's Mandarin acoustic model uses 16 kHz. Let Web Audio resample
+        // Vosk's acoustic models use 16 kHz. Let Web Audio resample
         // once at the source rather than transferring 48 kHz to the worker.
         try { audio = new AudioContext({ sampleRate: 16000 }); }
         catch { audio = new AudioContext(); }
@@ -149,10 +150,10 @@ export function createReceiver(events: Events) {
         });
         if (closed) return stream.getTracks().forEach(t => t.stop());
         track = stream.getAudioTracks()[0];
-        track.onended = () => { if (!closed) events.error("麦克风断开了。"); };
+        track.onended = () => { if (!closed) events.error((en ? "Microphone disconnected." : "麦克风断开了。")); };
         await resumed;
         if (closed) return;
-        if (audio.state !== "running") return events.error("音频暂停了，点一下重试。");
+        if (audio.state !== "running") return events.error((en ? "Audio paused. Tap to retry." : "音频暂停了，点一下重试。"));
         meter = audio.createAnalyser();
         meter.fftSize = 1024;
         meter.smoothingTimeConstant = .64;
@@ -161,7 +162,7 @@ export function createReceiver(events: Events) {
         else events.ready(meter);
       } catch (e) {
         if (!closed) events.error(e instanceof DOMException && e.name === "NotAllowedError"
-          ? "请允许使用麦克风，再试一次。" : "没有连上麦克风。");
+          ? (en ? "Allow microphone access and try again." : "请允许使用麦克风，再试一次。") : (en ? "Couldn’t connect to the microphone." : "没有连上麦克风。"));
       }
     },
     close() {

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
-import Desk from "@/components/Desk";
+import { Cafe } from "@/components/Cafe";
 import { guests } from "@/lib/guests";
-import { getCatalogue } from "@/lib/rag/catalogue";
 
 export function generateStaticParams() {
   return guests.map(({ id }) => ({ id }));
@@ -12,5 +11,5 @@ export default async function TablePage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const guest = guests.find(view => view.id === id);
   if (!guest) notFound();
-  return <Desk key={id} initialView={guest} {...await getCatalogue()}/>;
+  return <Cafe language="zh" guest={guest}/>;
 }

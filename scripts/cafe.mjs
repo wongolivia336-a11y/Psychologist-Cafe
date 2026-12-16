@@ -51,7 +51,7 @@ if (await probe(port, "/")) {
   console.log("Already listening on http://" + host + ":" + port);
   process.exit(0);
 }
-if (!existsSync("public/voice-cn-0.22.tar.gz")) {
+if (!existsSync("public/voice-cn-0.22.tar.gz") || !existsSync("public/voice-en-0.15.tar.gz")) {
   const setup = run(process.execPath, ["scripts/prepare-speech.mjs", "--optional"]);
   await new Promise(resolve => setup.once("close", resolve));
 }

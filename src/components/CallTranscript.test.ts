@@ -17,7 +17,7 @@ function render(call: Partial<Props["call"]>, error = "") {
   vi.stubGlobal("React", React);
   return renderToStaticMarkup(createElement(CallTranscript, {
     guest: library, lines, error,
-    call: { from: 1, phase: "listening", pending: false, heard: "", reply: "", phrase: "", ...call },
+    call: { from: 1, voice: "linen", phase: "listening", pending: false, heard: "", reply: "", phrase: "", ...call },
   }));
 }
 

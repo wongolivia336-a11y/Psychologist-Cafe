@@ -1,16 +1,17 @@
+import { useLanguage } from "./Language";
 import { useState } from "react";
 import type { TurnInput } from "@/lib/ai/contract";
 import Dialog from "./Dialog";
 
 type MemoryKey = "coin" | "photo" | "plate" | "key" | "uniform" | "letter";
 
-const MEMORY_OBJECTS: { key: MemoryKey; name: string }[] = [
-  { key: "coin", name: "一枚旧硬币" },
-  { key: "photo", name: "一张全家福" },
-  { key: "plate", name: "一个空盘子" },
-  { key: "key", name: "一把钥匙" },
-  { key: "uniform", name: "一件校服" },
-  { key: "letter", name: "一封没寄出的信" },
+const MEMORY_OBJECTS: { key: MemoryKey; name: string; english: string }[] = [
+  { key: "coin", name: "一枚旧硬币", english: "An old coin" },
+  { key: "photo", name: "一张全家福", english: "A family photo" },
+  { key: "plate", name: "一个空盘子", english: "An empty plate" },
+  { key: "key", name: "一把钥匙", english: "A key" },
+  { key: "uniform", name: "一件校服", english: "A school uniform" },
+  { key: "letter", name: "一封没寄出的信", english: "An unsent letter" },
 ];
 
 
@@ -56,18 +57,19 @@ export type Keepsake = NonNullable<TurnInput["memory"]> & { key: MemoryKey };
 export default function Objects({ current, onChange, onClose }: {
   current: Keepsake | null; onChange: (value: Keepsake | null) => void; onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const [item, select] = useState(MEMORY_OBJECTS.find(i => i.key === current?.key) ?? MEMORY_OBJECTS[0]);
   const [label, setLabel] = useState(current?.label ?? "");
-  return <Dialog title="放一件物品" onClose={onClose}>
+  return <Dialog title={t("放一件物品", "Bring an object")} onClose={onClose}>
     <div className="objects">{MEMORY_OBJECTS.map(object =>
       <button key={object.key} aria-pressed={item === object} onClick={() => select(object)}>
-        <ObjectGlyph kind={object.key}/>{object.name}
+        <ObjectGlyph kind={object.key}/>{t(object.name, object.english)}
       </button>)}</div>
-    <textarea placeholder="它有什么来历？（选填）" aria-label="物品说明" rows={2} maxLength={200}
+    <textarea placeholder={t("它有什么来历？（选填）", "What’s its story? (optional)")} aria-label={t("物品说明", "Object description")} rows={2} maxLength={200}
       value={label} onChange={e => setLabel(e.target.value)}/>
     <div className="actions">
-      {current && <button className="secondary" onClick={() => onChange(null)}>收起</button>}
-      <button className="primary" onClick={() => onChange({ object: item.name, key: item.key, label })}>放在桌上</button>
+      {current && <button className="secondary" onClick={() => onChange(null)}>{t("收起", "Remove")}</button>}
+      <button className="primary" onClick={() => onChange({ object: t(item.name, item.english), key: item.key, label })}>{t("放在桌上", "Put on the table")}</button>
     </div>
   </Dialog>;
 }
