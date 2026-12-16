@@ -1,4 +1,4 @@
-import { topics } from "./topics";
+import { topics, recurringTheme } from "./topics";
 import { guestById, type GuestId } from "./guests";
 import { tokenize } from "./rag/tokenize";
 
@@ -75,7 +75,9 @@ export function recallNotes(notes: Note[], guest: GuestId, text: string) {
     const exact = overlap(query, words).reduce((sum, t) =>
       sum + 1 + Math.log((1 + scoped.length) / (1 + frequency.get(t)!)), 0);
     const semantic = shared.reduce((sum, t) => sum + (generic.has(t) ? 0.45 : 1.2), 0);
-    return { note, score: exact + (shared.length >= 2 || exact > 0 ? semantic : 0) };
+    const supported = shared.length >= 2 || exact > 0
+      || shared.some(t => !generic.has(t) && recurringTheme(note.text, t));
+    return { note, score: exact + (supported ? semantic : 0) };
   }).sort((a, b) => b.score - a.score || b.note.savedAt - a.note.savedAt);
   const broad = /^(?:你)?(?:还记得吗|我的手记|(?:还记得)?(?:上次|之前|那天)(?:我|我们)?(?:说|聊)(?:的|了|过)?(?:话|什么|什么内容)?吗?)[呢啊？?。\s]*$/.test(text.trim());
   const seen = new Set<string>();

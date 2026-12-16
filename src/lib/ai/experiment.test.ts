@@ -128,6 +128,12 @@ describe("notes at the browser boundary", () => {
     }
     expect(recallNotes(book,"lacan","休息")).toEqual([]);
   });
+  it("needs corroboration for a theme with no shared terms", () => {
+    const lighting = { ...note, text: "我在一家剧院管灯光，每周一才休息。" };
+    const praise = { ...note, text: "我很怕朋友的评价，经常下意识地讨好人。" };
+    expect(recallNotes([lighting],"all","一歇下来就自责。")).toHaveLength(0);
+    expect(recallNotes([praise],"all","最近总想着要得到别人的认可。")).toEqual([praise]);
+  });
 });
 
 it("decodes llama.cpp chunks, keeps references in range, and signs the result", async () => {

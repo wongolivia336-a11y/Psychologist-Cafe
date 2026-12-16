@@ -6,7 +6,7 @@
 
 [线上咖啡馆](https://psychologist-cafe.vercel.app/) · [项目架构](docs/ARCHITECTURE.md) · [评测方法](docs/VERIFICATION.md) · [设计与插画](docs/DESIGN_SYSTEM.md)
 
-默认从全库寻找相关资料。输入框左下角可以选一位哲学家。随机问题来自知识库，可编辑、换题或撤回，按 Enter 才发送。知识库中有 24 条中文概念札记和 2,663 段可检索的德文原著。每条札记配一个问题、一段解释和一个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
+默认从全库寻找相关资料。输入框左下角可以选一位哲学家。随机问题来自知识库，可编辑、换题或撤回，按 Enter 才发送。知识库中有 24 条中文概念札记和 2,663 段可检索的德文原著。每条札记配一个问题、一段解释和两个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
 
 | 视角 | 谈话的线索 | 资料 |
 | --- | --- | --- |
@@ -21,11 +21,21 @@
 
 ```bash
 npm ci
-npm run index
+npm run encoder
 npm run dev
 ```
 
-打开 [localhost:3000](http://localhost:3000)。仓库已包含语料。没有密钥时，服务器检索已有札记和原文，标注「本地知识库」。输入「举个例子」可读同一条目的例子。自由生成回答需配置 Claude。
+打开 [localhost:3000](http://localhost:3000)。仓库已包含语料。没有密钥时，服务器检索已有札记和原文，标注「本地知识库」。连续输入两次「举个例子」可以读到不同场景。首次运行 `npm run encoder` 会下载并校验约 24 MB 的 [BGE 中文编码器](https://huggingface.co/Xenova/bge-small-zh-v1.5)。离线开发可以用 `npm run index`，没有模型文件时保留主题与词项检索。
+
+### 用本机模型生成对话
+
+安装 [llama.cpp](https://github.com/ggml-org/llama.cpp) 并准备 GGUF 权重。实测使用 [Qwen3 1.7B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF)。用实际的本地路径替换文件名。
+
+```sh
+llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 6144 --parallel 1 --reasoning off --no-webui
+```
+
+在 `.env.local` 中设置 `CAFE_LLAMA_PORT=18337`，再启动 Next.js。打开首页直接聊天。模型只监听这台电脑的回环地址，云端预览需单独配置 Claude。
 
 ## 服务配置
 
@@ -34,20 +44,26 @@ npm run dev
 | 变量 | 用途 |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | 开启 Claude 对话及照片描述 |
-| `CAFE_MODEL` | 覆盖默认的 `claude-sonnet-4-6` |
+| `CAFE_LLAMA_PORT` | 使用本机 llama.cpp，优先于 Claude 对话 |
+| `CAFE_MODEL` | 覆盖模型名，Claude 默认使用 `claude-sonnet-4-6` |
+| `CAFE_ENCODER` | 默认自动加载本机 BGE。设为 `off` 关闭，`required` 要求索引构建成功 |
+| `TYPESAFE_API_KEY` | [TypeSafe Jev](https://docs.typesafe.ai/api/system-one) 直连，配置后自动开启 |
+| `CAFE_RANKER` | `local` 固定本地排序，`jev` 开启 Jev。无直连密钥时用 [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) 的 `AI_GATEWAY_API_KEY` 或 Vercel OIDC |
 | `VOYAGE_API_KEY` | 可选。建索引和运行时都配置后使用多语言向量与 BM25 融合 |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 跨实例共享请求计数。未配置时只在当前进程计数 |
 
-`npm run build` 先生成 `data/index.json` 再构建 Next.js。Vercel 上的对话和原著查询函数均打包索引。在线对话额度用尽后转为本地检索。默认付费对话限额为每 IP 每十分钟 30 次、全站每天 400 次，识图分别为 10 次与 80 次。单实例计数会随重启重置，覆盖选项见 [.env.example](.env.example)。
+`npm run build` 检查编码器后生成 `data/index.json` 再构建 Next.js。Vercel 上的对话和原著查询函数均打包索引。在线对话额度用尽后转为本地检索。默认付费对话限额为每 IP 每十分钟 30 次、全站每天 400 次，识图分别为 10 次与 80 次。单实例计数会随重启重置，覆盖选项见 [.env.example](.env.example)。
 
 ## 手记
 
-页面刷新时从当前标签页的 sessionStorage 恢复草稿和最近 15 轮普通对话。发送中刷新会把未完成的问题还原到输入框。「新对话」清空当前入口的临时记录。手记单独存在此浏览器的 localStorage 中，按视角隔离，每轮最多带入两条，发送前可以移除。照片和物件不会自动保存。数据说明在「外观」底部。
+页面刷新时从当前标签页的 sessionStorage 恢复草稿和最近 15 轮普通对话。发送中刷新会把未完成的问题还原到输入框。「新对话」清空当前入口的临时记录。直接输入「记住，我的猫叫松饼」会写入手记，在「我的手记」里可以查看、编辑或删除。手记单独存在此浏览器的 localStorage 中，按视角隔离，每轮最多带入两条，发送前可以移除。照片和物件不会自动保存。数据说明在「外观」底部。
 
 ## 检索质量与回放
 
 `npm run check` 一次运行索引生成、类型检查、Vitest、规则测试、检索评测和多角色回放。`npm run build` 单独验证生产包。
 
 32 条胡塞尔黄金提问中，中文查询扩展配合 BM25 的 Hit@5 为 75%，MRR@5 为 0.49。该基准度量前五条候选中的章节命中。实际对话至多送入三个不同章节。[条目测试](src/lib/library.test.ts) 检查全部随机题和例子能否对应同一条目。[固定场景](eval/turns.json) 覆盖跨视角查询和手记回忆。
+
+运行 `npm run eval:compare` 读取旧分支的结果，比较 74 道选材题和 9 条记忆测试。使用真实服务时，`npm run eval:dialogue` 会向本地聊天接口发送七轮固定输入。Jev 配对测试使用 `npm run eval:compare -- --jev`，会调用付费排序服务。脚本从进程环境读取配置，具体方法见[评测记录](docs/VERIFICATION.md)。
 
 `npm run eval:agent` 默认离线，输出首句耗时、候选、引用编号和回忆数量。显式设置测试密钥并运行 `npm run eval:agent -- --live` 才会向模型发送固定样例并产生费用。

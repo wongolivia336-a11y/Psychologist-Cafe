@@ -43,6 +43,11 @@ export function topics(text: string) {
   return new Set(groups.filter(([, words]) => words.some(word => text.includes(word))).map(([key]) => key));
 }
 
+export function recurringTheme(text: string, topic: string) {
+  const matches = vocabulary[topic].split(" ").filter(term => text.includes(term));
+  return matches.filter(term => !matches.some(other => other !== term && other.includes(term))).length >= 2;
+}
+
 const scenes: Record<string, string[]> = {
   享受的命令: ["rest", "holiday", "obligation", "guilt", "work"],
   大他者: ["judgment", "social"],

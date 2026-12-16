@@ -48,38 +48,47 @@ export async function composeLocal(
   const card = sources[0]?.meta.license === "original-summary" ? sources[0] : undefined;
   const [idea, ...scenes] = card?.text.split(/\n\s*\n/) ?? [];
   const scene = example && scenes[example - 1];
-  const reference = card && scene ? [{ ...card, text: idea + "\n" + scene }] : sources;
+  const reference = scene ? [] : sources;
   const system = [
     persona.system,
     "说中文，像聪明的朋友在桌边聊天。直接从一句具体的话或动作开始。日常对话默认只说两三句，约八十字。需要展开时再展开。只说一个新的观察，省掉寒暄、概括、说教和结尾提问。",
     "追问举例时直接讲一个新人物的小故事，换地点、换职业，不重复用户的原场景或上个例子。手记是用户提供的背景，只在相关时用。严守原有细节，不猜测他人的动机、经历或工作规定。资料无关就忽略。不下诊断。",
     soft && SOFT_NOTE,
-    reference.length && "下列是参考资料，勿照抄。只在用到资料时用 [序号] 标注出处，如 [1]。\n" + formatSources(reference),
+    reference.length && "下列是参考资料，勿照抄。只在用到资料时在句末用 [序号] 标注出处，如 [1]。\n" + formatSources(reference),
   ].filter(Boolean).join("\n");
   // A small model tends to copy its own previous example. Ground an explicit request
   // for another example in a fresh scene from the same reading instead.
   const turns = scene
-    ? [{ role: "user", content: "按材料最后一段中的场景，讲一个具体的小故事来解释它。用第三人称，写三句话。\n" + input.messages.at(-1)!.content }]
+    ? [{ role: "user", content: [
+      "读者想再听一个例子。请把下面这个情景改写成三句话，开头直接写人物和动作。只讲这一个故事，不加前言。",
+      "概念：" + idea, "情景：" + scene, "读者的要求：" + input.messages.at(-1)!.content,
+    ].join("\n") }]
     : history(persona, input);
   const response = await fetch(`http://127.0.0.1:${llamaPort()}/v1/chat/completions`, {
     method: "POST", redirect: "error", cache: "no-store", headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      model: process.env.CAFE_MODEL || "local", messages: [{ role: "system", content: system }, ...turns],
+      model: process.env.CAFE_MODEL || "local", messages: [{ role: "system", content: scene ? persona.system : system }, ...turns],
       stream: true, temperature: 0.55, max_tokens: 450, chat_template_kwargs: { enable_thinking: false },
     }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(48_000)]),
   }).catch(() => { throw new LlamaUnavailable("llama.cpp unavailable"); });
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
-  const refs = new Set<string>();
+  const refs = new Set<string>(scene ? ["1"] : []);
   let tail = "";
+  let started = false;
   for await (const chunk of completion(response, signal)) {
-    const text = (tail + chunk).replace(/\[(\d+)\]/g, (_, n: string) => {
-      if (/^[1-9]\d*$/.test(n) && Number(n) <= reference.length) refs.add(n);
+    const text = (tail + chunk).replace(/\[(\d+)\]/g, (_, n: string, index: number, source: string) => {
+      if (/^[1-9]\d*$/.test(n) && Number(n) <= reference.length) {
+        refs.add(n);
+        if (!started && !source.slice(0, index).trim()) return "这段材料";
+      }
       return "";
     });
     tail = text.match(/\[\d*$/)?.[0] ?? "";
-    onText(text.slice(0, text.length - tail.length));
+    const ready = text.slice(0, text.length - tail.length);
+    onText(started ? ready : ready.trimStart());
+    if (ready.trim()) started = true;
   }
   if (tail) onText(tail);
   return [...refs];

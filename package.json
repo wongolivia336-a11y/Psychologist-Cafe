@@ -8,6 +8,7 @@
     "build": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts && npm run index && cross-env NODE_USE_ENV_PROXY=1 next build",
     "encoder": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/prepare-encoder.ts --required && cross-env CAFE_ENCODER=required npm run index",
     "eval:compare": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/compare.ts",
+    "eval:dialogue": "tsx scripts/dialogue.ts",
     "start": "cross-env NODE_USE_ENV_PROXY=1 next start",
     "index": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/build-index.ts",
     "typecheck": "tsc --noEmit",
