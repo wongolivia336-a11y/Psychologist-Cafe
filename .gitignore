@@ -4,6 +4,7 @@ node_modules
 .next
 .next-visual*/
 .visual-regression/
+.performance-audit/
 out
 .env
 .env.local
@@ -12,6 +13,7 @@ next-env.d.ts
 
 # 构建期生成的检索索引
 data/index.json
+data/encoder/
 
 # 公有领域原著（data/corpus/sources/）刻意「不」忽略，随仓库分发。
 # 原因：Vercel 构建时会跑 npm run index，若语料靠 npm run fetch 现下，

@@ -13,6 +13,7 @@ export function embeddingsEnabled(): boolean {
 async function callVoyage(
   texts: string[],
   inputType: "document" | "query",
+  signal?: AbortSignal,
 ): Promise<number[][]> {
   const key = process.env.VOYAGE_API_KEY;
   if (!key) throw new Error("VOYAGE_API_KEY 未设置");
@@ -29,7 +30,7 @@ async function callVoyage(
       input_type: inputType,
       truncation: true,
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: signal ?? AbortSignal.timeout(60_000),
   });
 
   if (!res.ok) {
@@ -73,13 +74,15 @@ export async function embedDocuments(
 }
 
 /** 嵌入单条查询（检索时用）。失败返回 null，让调用方安静地退回 BM25。 */
-export async function embedQuery(text: string): Promise<number[] | null> {
+export async function embedQuery(text: string, signal?: AbortSignal): Promise<number[] | null> {
   if (!embeddingsEnabled()) return null;
   try {
-    const [vec] = await callVoyage([text], "query");
+    const timeout = AbortSignal.timeout(2500);
+    const [vec] = await callVoyage([text], "query", signal ? AbortSignal.any([timeout, signal]) : timeout);
     return vec ?? null;
-  } catch (err) {
-    console.warn("[rag] 查询向量化失败，退回 BM25：", (err as Error).message);
+  } catch {
+    signal?.throwIfAborted();
+    console.warn("[rag] 查询向量化失败，退回 BM25");
     return null;
   }
 }

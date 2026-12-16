@@ -14,7 +14,7 @@
 type LangMap = Record<string, string[]>;
 
 /** 中文概念 -> 胡塞尔德文术语（1900–01 年正字法，注意 ß 与 -iren 拼法） */
-const ZH_TO_DE: LangMap = {
+export const ZH_TO_DE: LangMap = {
   // 感知与显现
   看见: ["Anschauung", "anschaulich", "Erscheinung", "sehen"],
   看到: ["Anschauung", "Erscheinung", "Wahrnehmung"],
@@ -25,13 +25,18 @@ const ZH_TO_DE: LangMap = {
   尝: ["Empfindung", "sinnlich", "Qualität"],
   味道: ["Empfindung", "sinnlich", "Qualität"],
   颜色: ["Farbe", "Qualität", "sinnlich"],
+  光线: ["Farbe", "Erscheinung", "Wahrnehmung"],
+  窗外: ["Wahrnehmung", "Erscheinung"],
+  咖啡: ["Empfindung", "sinnlich"],
+  走神: ["Aufmerksamkeit", "Interesse"],
+  悬置: ["Urteil", "Urtheil", "Wahrnehmung"],
 
   // 意识与体验
   意识: ["Bewußtsein", "Bewusstsein", "bewußt"],
   体验: ["Erlebnis", "Erlebnisse", "erleben"],
   经验: ["Erfahrung", "Erlebnis", "empirisch"],
   意向: ["Intention", "intentional", "Intentionalität"],
-  关于: ["Intention", "gerichtet", "Gegenstand"],
+  关于性: ["Intention", "gerichtet", "Gegenstand"],
   注意: ["Aufmerksamkeit", "Interesse"],
 
   // 对象
@@ -45,7 +50,7 @@ const ZH_TO_DE: LangMap = {
   应该: ["Urteil", "Urtheil", "Norm", "normativ"],
   不该: ["Urteil", "Urtheil", "Norm", "normativ"],
   对错: ["Wahrheit", "Richtigkeit", "falsch"],
-  真: ["Wahrheit", "wahr", "Evidenz"],
+  真理: ["Wahrheit", "wahr", "Evidenz"],
   确定: ["Evidenz", "evident", "Gewißheit", "apodictisch"],
   明见: ["Evidenz", "evident", "Einsicht"],
   直观: ["Anschauung", "anschaulich", "Intuition"],

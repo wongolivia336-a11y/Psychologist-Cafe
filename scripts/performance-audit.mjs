@@ -16,11 +16,6 @@ function loadPlaywright() {
 
 const { chromium } = loadPlaywright();
 
-async function confirmAdult(page) {
-  const gate = page.locator(".adult-gate__confirm");
-  if (await gate.count()) await gate.click();
-}
-
 async function measure(browser, viewport, route) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "no-preference" });
   const page = await context.newPage();
@@ -40,10 +35,9 @@ async function measure(browser, viewport, route) {
     }).observe({ type: "longtask", buffered: true });
   });
   try {
-    await page.goto(BASE_URL + "/", { waitUntil: "networkidle" });
-    await confirmAdult(page);
     await page.goto(BASE_URL + route, { waitUntil: "networkidle" });
-    await page.waitForTimeout(1200);
+    await page.locator(".compose textarea").waitFor();
+    await page.evaluate(() => document.fonts.ready);
     return await page.evaluate(() => {
       const navigation = performance.getEntriesByType("navigation")[0];
       return {
@@ -71,9 +65,9 @@ async function main() {
   try {
     const results = [];
     for (const viewport of [{ name: "desktop", width: 1440, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
-      const metrics = await measure(browser, viewport, "/table/husserl");
+      const metrics = await measure(browser, viewport, "/");
       results.push({ viewport: viewport.name, ...metrics });
-      console.log("✓ " + viewport.name + " table: DCL " + metrics.domContentLoadedMs + "ms, LCP " + metrics.lcpMs + "ms");
+      console.log("✓ " + viewport.name + " home: DCL " + metrics.domContentLoadedMs + "ms, LCP " + metrics.lcpMs + "ms");
     }
     await writeFile(path.join(OUTPUT_DIR, "report.json"), JSON.stringify({
       generatedAt: new Date().toISOString(),

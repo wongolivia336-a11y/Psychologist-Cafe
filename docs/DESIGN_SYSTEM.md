@@ -1,38 +1,12 @@
-# Design system specification
+# 在场的视觉与交互
 
-## Foundations
+页面围绕同一个输入框展开。首屏保留一句问题和地平线。对话开始后，风景退场，问题和回复留在同一条阅读栏里。书名、来源和手记都可以按需展开。
 
-The visual language remains restrained: pale mineral paper or nocturnal ink, thin rules, serif reading text and a single cool blue-grey accent. Semantic CSS variables are exposed for backgrounds, surfaces, text, borders, accent, focus, danger and success. Existing direction tokens remain the source for the static first paint; runtime preference tokens take precedence after the bootstrap script.
+- 首页主栏最大宽度为 740 像素。中文标题使用本地 Noto Serif SC，正文使用系统字体。主题、对比度和动态偏好在 [appearance.ts](../src/lib/appearance.ts) 中维护。
+- 桌面端使用宽幅山径图。手机竖屏使用单独构图，保留远处的行人和柏树。深色模式降低亮度和饱和度。开启减少动态后，位移和淡入停用。
+- 知识库按作者和关键词查找。选中问题后仍可编辑。连续点击「随机一问」不会立刻重复，原稿可通过撤销按钮找回。
+- [插图记录](ASSET_PROMPTS.md) 收录工具、原始提示词与成品路径。
 
-| Category | Semantic variables |
-| --- | --- |
-| Background | color-background-primary, color-background-secondary, color-background-elevated |
-| Surface | color-surface-default, color-surface-hover, color-surface-active |
-| Text | color-text-primary, color-text-secondary, color-text-muted |
-| Feedback | color-focus, color-danger, color-success |
-| Motion | instant 90ms, fast 180ms, normal 240ms, deliberate 340ms |
-| Space | space-1 through space-4 at 8px increments |
+## 编辑参考
 
-Chroma uses bounded OKLCH-to-sRGB conversion. When a requested value leaves the sRGB gamut, chroma is reduced before conversion. It never applies a saturation filter to the document.
-
-## Appearance preferences
-
-Preferences include theme light/dark/system, direction gallery/mineral/nocturnal, brightness 72–116, chroma 0–100, contrast normal/high and motion system/reduced/full.
-
-Anonymous preferences persist locally under cafe:appearance:v1; legacy session values migrate on read. They apply before hydration via the same generated implementation used after React mounts. No network request participates in an appearance change.
-
-Theme and direction use the View Transition API where available. The fallback is a 340ms color transition limited to surfaces and text. Reduced-motion preference skips that transition. Brightness changes the palette’s lightness, never the whole document’s rendered pixels.
-
-## Components and states
-
-- **Appearance popover**: closed/open, selected/unselected, keyboard focus, reduced-motion. It restores focus after Escape and uses a mobile bottom sheet.
-- **Buttons**: default, hover, pressed, disabled, focus-visible. Pressed feedback is surface color, not bounce.
-- **Conversation**: idle, pending, silence, cancelled, route error and crisis. It only follows new text when the reader is already at the end.
-- **Source drawer**: collapsed/expanded; source links are labelled by licence and section.
-- **Still life**: raw Three.js when compositing works; Canvas when WebGL or alpha fails.
-
-## Typography and layout
-
-The primary stack is Songti SC / Noto Serif SC / Source Han Serif SC / Georgia. Controls use the system sans stack. Reading copy is 1rem with a 2.0 line-height; secondary editorial metadata is 0.75rem with no control smaller than 44px high.
-
-The table switches from two columns at 900px to a vertical composition below 680px. Conversation states are explicitly scrolled into view in visual tests. Safe-area padding is applied at the bottom of the table layout.
+札记由项目自行撰写。相关词条包括 Stanford Encyclopedia of Philosophy 的 [Edmund Husserl](https://plato.stanford.edu/entries/husserl/)、[Jacques Lacan](https://plato.stanford.edu/entries/lacan/) 和 [Maurice Merleau-Ponty](https://plato.stanford.edu/entries/merleau-ponty/)。

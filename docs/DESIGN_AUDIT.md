@@ -1,3 +1,5 @@
+> 2026 年 10 月静物实验存档。现行版本见 [开发交接](HANDOFF.md)。
+
 # Design audit · 2026-10-27
 
 ## Evidence and scope

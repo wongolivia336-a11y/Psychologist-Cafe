@@ -130,8 +130,8 @@ export async function checkLimit(scope: Scope, ip: string, now = new Date()): Pr
 /** 429 的正文。用角色的语气，不用「rate limit exceeded」。 */
 export function limitMessage(v: Exclude<Verdict, { ok: true }>): string {
   return v.reason === "budget"
-    ? "今晚的桌子都坐满了。咖啡馆明天照常开门。"
-    : "你刚才说得有点快。歇一会儿，过几分钟再坐下。";
+    ? "今日在线额度已用完，知识库仍可查阅。"
+    : "请求较多，请稍后重试。";
 }
 
 export function limitResponse(v: Exclude<Verdict, { ok: true }>): Response {

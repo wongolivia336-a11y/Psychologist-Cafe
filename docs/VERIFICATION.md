@@ -1,36 +1,58 @@
-# Verification report · 2026-10-27
+# 回归与评测
 
-## Passed
+在仓库根目录执行 `npm ci`、`npm run check`、`npm run build`。后两步覆盖离线检查和生产构建，无需模型密钥。
 
-| Check | Result |
+| 命令 | 观察什么 |
 | --- | --- |
-| npm run typecheck | passed |
-| npm test | passed: 8 files, 82 tests |
-| npm run test:turn | passed |
-| npm run test:retrieve -- “厌食 拒绝进食” | passed: 3 relevant BM25 hits |
-| npm run eval | passed: BM25+expand hit@5 75%, MRR@5 0.47 |
-| npm run eval:contract | passed: 16/16 |
-| npm run build | D 盘隔离副本通过：6 routes generated；G 盘复现 EISDIR readlink 卷兼容性故障 |
-| npm run test:visual | passed in Chromium 149.0.7827.55: 26 screenshots |
-| npm run test:performance | passed local baseline: desktop DCL 34ms / LCP 96ms; mobile DCL 23ms / LCP 68ms |
+| `npm run test:agent` | 真实请求解析、SDK 模拟流、拆分字符、来源隔离、手记排序、取消与错误 |
+| `npm run eval` | 32 道德文原著章节题的 Hit@1、Hit@3、Hit@5、MRR@5 |
+| `npm run eval:contract` | 角色开场、本地回答、语料命中、风险分类、视口清单 |
+| `npm run eval:agent` | 十个合成场景端到端调用对话编排器，逐行输出 JSON |
+| `npm run eval:agent -- --live` | 同一批样例经真实提供商运行。需进程环境中的 Anthropic 密钥，会计费 |
+| `npm run test:visual` | 可选浏览器回归，四个宽度下的首页、知识库、刷新恢复、谈话、物件、书页、小票、手记、静坐和错误恢复 |
 
-Visual evidence is stored outside the repository at:
-D:\.cache\codex\visualizations\2026\10\26\01a17687-8b0d-70e2-82b1-0fc744fb3c69\philosopher-cafe-visual-final-audit.
+## 测试边界
 
-It contains all six requested states at 1440×900, 1024×768, 390×844 and 375×812, plus desktop-dark and mobile-light appearance captures. The script also verifies persistence, Escape, outside click, focus return and 24 preference combinations.
+回放的首句时间从服务端进入编排器开始，不含浏览器、网络或页面加载。测试先确保拿到了正确的材料，并验证模型引用编号的范围。对话是否自然、是否忠实于原意，仍需读过实际回答后判断。新增样例可编辑 [turns.json](../eval/turns.json)。
 
-The local headless performance report is at:
-D:\.cache\codex\visualizations\2026\10\26\01a17687-8b0d-70e2-82b1-0fc744fb3c69\philosopher-cafe-performance-audit.
-These are repeatable local baselines, not field performance or a mobile-hardware budget.
+## 2026-12-16 分支对照
 
-## Not passed / not available
+基线为 [1bc1a20](https://github.com/wongolivia336-a11y/Psychologist-Cafe/tree/1bc1a2032a82eec28fb16c2ba3400772cddc64f2)。我从该提交提取原有 `src`，对相同问题运行默认全库的 `readForTurn` 和 `recallNotes`，结果存于 [baseline.json](../eval/baseline.json)。对照固定了语料范围、评价方法与作者视角，关闭外部 Voyage。中文札记在新版增加了第二个例子，因此基线与新版之差同时包含语料与代码变化。后两列使用同一份新版索引。
 
-- npm run lint is not a usable quality gate: next lint opens an interactive ESLint setup because the repository has no ESLint configuration. No lint result is claimed.
-- G 盘中的 npm run build 在 2026-10-27 复现：EISDIR readlink G:\实习\philosopher-cafe\src\app\api\dish\route.ts。相同源码在 D 盘隔离副本构建通过；详见 README 的已知问题。
-- No Firefox/WebKit run was available.
-- No real Anthropic/Voyage request, model-stream timing, real photo request or production Vercel runtime was tested because no credentials or deployment telemetry were provided.
-- GLB/glTF material quality, first-load timing, mobile FPS, GPU memory and hit-testing are unverified; there is no Blender executable or source asset in this environment.
+| 题组 | 原分支 | 新版关闭 BGE | 新版开启 BGE |
+| --- | ---: | ---: | ---: |
+| [调试用口语及无关输入](../eval/free-input.json) | 6/26 | 26/26 | 26/26 |
+| [另写的自由输入](../eval/holdout.json) | 4/16 | 5/16 | 9/16 |
+| [原著章节](../eval/husserl-gold.json) | 14/32 | 19/32 | 19/32 |
+| [手记召回](../eval/memory.json) | 5/9 | 9/9 | 9/9 |
 
-## Intentional non-features
+- 前两组各有四条无关输入，需要不推荐资料。其余问题看首选概念是否在标注集合内。开发组用于写规则。第二组第一次运行是 9/16，检查过失败后调整了单个歧义词，复测仍为 9/16。新题是开发者拟写的口语样例，没有收集用户聊天记录。
+- 原著组查聊天最终选择的最多三条资料，至少一段原著须在正确章节范围内。单独跑 `npm run eval` 则查原著检索的前五段，二者口径不同。手记按整份返回列表完全相等计分。
+- 开启 BGE 的一次本机运行中，74 道题的选材中位耗时 136 毫秒，P95 为 305 毫秒。关闭后为 58 和 173 毫秒。此项计时不含生成、前端和网络。时间受设备负载影响。
+- 仍有漏召回。例如「刚学开车的时候什么都得想，现在边聊天边换挡，有人问我怎么换的我反倒答不出」没有排到预期的身体图式与习惯。不能把选材分数当作回答质量分数。
 
-The implementation contains no calories, weights, body evaluation, eating progress, completion reward, streak or psychological diagnosis.
+### 真实生成与手记
+
+使用 [Qwen3 1.7B 的 Q4_K_M 量化版](https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF)，通过 llama.cpp 与本机 Next.js 的 `/api/chat` 实测。启动步骤见 [README](../README.md)。运行 `npm run eval:dialogue`，默认请求 `http://127.0.0.1:3000`，可用 `CAFE_BASE_URL` 修改。脚本发送自拟对话与虚构手记，不读取浏览器数据。
+
+七轮测试中五轮实际生成，两轮查证手记。首轮描述轮休时反复看公司群，追问两次，均选中「享受的命令」。早期版本会复述上一轮、编造养猫年限，换到拉康时也会提猫。修订后，追问使用不同的札记场景，事实回忆直接引述，换作者且没有承接指代时从新问题开始。另一次三轮实际生成分别用时 15.8、9.2、6.8 秒。小模型还有推断过多、句式生硬的问题。
+
+在 390 像素宽的浏览器中，保存、刷新、带入、移除和删除手记均经过操作检查。移除后请求体中的手记数为零，复测没有生成虚构答案。Vercel 分支预览返回了 `encoded: true`、`mode: local`，查手记返回 `mode: memory`。云端 Claude 尚未验证。
+
+### Jev 配对实验
+
+`npm run eval:compare -- --verbose` 可查看逐题选择。设置进程环境变量 `TYPESAFE_API_KEY` 或 `AI_GATEWAY_API_KEY` 后运行 `npm run eval:compare -- --jev --verbose`。这会对同一批 74 份候选逐题发送 [TypeSafe System One](https://docs.typesafe.ai/api/system-one) 请求，会产生服务费用。每次只发送提问和候选片段，不发基线、参考标签、手记簿或历史答复。对照使用相同的候选、条目固定规则和评分函数，另报 Jev 的实际模型名、调用次数、令牌量与额外延迟。
+
+本轮 [Vercel Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) 首次 Jev 请求返回 403，提示需要团队完成银行卡验证。没有直连凭据。表中两列新版成绩均为本地算法。Jev 实测成绩留空。模拟协议测试覆盖乱序概率、缺失分数、403 回退及手记隔离。在线聊天可回退，配对实验在失败时终止。
+
+## 2026-12-15 本地结果
+
+- Node 24 生产构建通过。首页和四个视角均生成静态页面，首屏 JavaScript 123 kB。对话与原著检索的函数清单都包含 `data/index.json`。
+- 142 项 Vitest、18 项规则检查和 10 个本地回放场景通过。24 条中文概念各自验证了首问和举例，另测自由输入、话题切换、预算用尽时的本地回答和原著查询。
+- 2,663 段公版原著的 32 道章节题单独计分，中文查询扩展后 Hit@1 为 34%，Hit@3 为 56%，Hit@5 为 75%，MRR@5 为 0.49。
+- ego-lite 走查覆盖 1440、1024、390、375、320 像素宽度。检查旧链接直达、切换视角、随机提问与撤回、发问和追问、中文概念与德文原著、草稿和对话恢复、新对话、深浅色、静坐及小票。
+- Claude 工具流使用 SDK 模拟事件验证。真实 Claude、Voyage 和跨实例共享限流未联调。独立浏览器脚本只做语法检查。
+
+## 可选的独立截图
+
+依赖现有 Playwright 与 Chromium，可通过 `PLAYWRIGHT_MODULE` 与 `BROWSER_PATH` 指向安装位置。先启动无密钥的本地服务 `npm run start -- --port 3011`。另一个终端运行 `npm run test:visual`。性能脚本默认用 3020，设置 `PERFORMANCE_BASE_URL` 可复用同一服务。截图与性能结果均不入库。

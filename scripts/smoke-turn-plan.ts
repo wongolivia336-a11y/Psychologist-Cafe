@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mockTurn, normalizeTurnPlan, renderTurnPlan } from "../src/lib/ai/turn-plan";
+import { routeTurn } from "../src/lib/ai/agent";
+import { normalizeTurnPlan, renderTurnPlan } from "../src/lib/ai/turn-plan";
 
 const plan = normalizeTurnPlan(
   {
@@ -16,9 +17,10 @@ const plan = normalizeTurnPlan(
 assert.deepEqual(plan.sourceRefs, ["1"]);
 assert.match(renderTurnPlan(plan), /桌面上的线条/);
 
-const silence = mockTurn("先不用回答，安静一会儿");
-assert.equal(silence.kind, "silence");
-assert.equal(silence.pause, "long");
-assert.match(renderTurnPlan(silence), /安静/);
+const silence = routeTurn({
+  personaId: "lacan", notes: [],
+  messages: [{ role: "user", content: "先不用回答，安静一会儿" }],
+});
+assert.equal(silence, "quiet");
 
 console.log("TurnPlan smoke test passed");

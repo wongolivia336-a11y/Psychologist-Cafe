@@ -1,19 +1,16 @@
 import { notFound } from "next/navigation";
-import MealScene from "@/components/MealScene";
-import { PERSONAS, getPersona } from "@/lib/personas";
+import Desk from "@/components/Desk";
+import { guests } from "@/lib/guests";
+import { getCatalogue } from "@/lib/rag/catalogue";
 
 export function generateStaticParams() {
-  return PERSONAS.filter((p) => p.unlocked).map((p) => ({ id: p.id }));
+  return guests.map(({ id }) => ({ id }));
 }
 
-export default async function TablePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+// Keep bookmarked links as optional presets for the same composer.
+export default async function TablePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const persona = getPersona(id);
-  if (!persona || !persona.unlocked) notFound();
-
-  return <MealScene persona={persona} />;
+  const guest = guests.find(view => view.id === id);
+  if (!guest) notFound();
+  return <Desk key={id} initialView={guest} {...await getCatalogue()}/>;
 }

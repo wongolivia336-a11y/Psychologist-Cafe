@@ -1,29 +1,18 @@
-export type ClientChatMessage = {
-  role: "user" | "assistant";
-  content: string;
-};
+import type { ChatMessage } from "./ai/contract";
 
-const MAX_CONTEXT_CHARACTERS = 6_000;
+export const CHAT_CONTEXT_LIMIT = 6_000;
 
-/**
- * The browser owns no trusted assistant identity. Keep only recent user text,
- * as a bounded normal user turn, before passing it to a model provider.
- */
-export function userConversation(messages: ClientChatMessage[]): string {
-  const userMessages = messages
-    .filter((message) => message.role === "user")
-    .map((message) => message.content.trim())
-    .filter(Boolean);
-
-  let remaining = MAX_CONTEXT_CHARACTERS;
-  const selected: string[] = [];
-  for (let index = userMessages.length - 1; index >= 0 && remaining > 0; index -= 1) {
-    const message = userMessages[index];
-    const portion = message.slice(Math.max(0, message.length - remaining));
-    selected.unshift(portion);
-    remaining -= portion.length + 2;
+/** Keep only complete previous messages that fit alongside the current user input. */
+export function recentTurns(messages: ChatMessage[], trusted: (message: ChatMessage) => boolean) {
+  const selected: Pick<ChatMessage, "role" | "content">[] = [];
+  let room = CHAT_CONTEXT_LIMIT - messages.at(-1)!.content.length;
+  for (const message of messages.slice(0, -1).reverse()) {
+    const { role, content } = message;
+    if (role === "assistant" && !trusted(message)) continue;
+    if (room < content.length) break;
+    room -= content.length;
+    selected.unshift({ role, content });
   }
-  return selected.join("\n\n");
+  while (selected[0]?.role === "assistant") selected.shift();
+  return selected;
 }
-
-export const CHAT_CONTEXT_LIMIT = MAX_CONTEXT_CHARACTERS;

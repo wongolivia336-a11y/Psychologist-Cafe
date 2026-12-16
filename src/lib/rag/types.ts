@@ -20,6 +20,7 @@ export type Chunk = {
   section: string;
   text: string;
   tags: string[];
+  question?: string;
   meta: ChunkMeta;
 };
 
@@ -36,6 +37,7 @@ export type CorpusIndex = {
   version: number;
   builtAt: string;
   embedModel: string | null;
+  concepts?: import("./encoder").ConceptVectors;
   chunks: IndexedChunk[];
   /** 文档频率：term -> 含该 term 的文档数 */
   df: Record<string, number>;
@@ -48,5 +50,5 @@ export type CorpusIndex = {
 export type Retrieved = Chunk & {
   score: number;
   /** 命中来源，便于调试与前端出处标注 */
-  via: ("bm25" | "vector")[];
+  via: ("bm25" | "vector" | "concept")[];
 };

@@ -1,30 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/noto-serif-sc/600.css";
+import "@fontsource/cormorant-garamond/latin-500-italic.css";
 import "./globals.css";
-import AdultGate from "@/components/AdultGate";
 import { APPEARANCE_BOOTSTRAP } from "@/lib/appearance";
 
 export const metadata: Metadata = {
-  title: "在场 · Philosopher's Café",
-  description: "给独自吃饭的人，一顿有人在场的饭。",
+  title: "在场 · Philosopher’s Café",
+  description: "随手写下一个念头，和哲学家的作品对话。",
 };
+export const viewport: Viewport = { themeColor: "#faf9f6", interactiveWidget: "resizes-content" };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f1f2ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#0e1419" },
-  ],
-};
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP }} /></head>
-      <body className="grain vignette min-h-screen antialiased">
-        <AdultGate>{children}</AdultGate>
+      <body>
+        {children}
       </body>
     </html>
   );

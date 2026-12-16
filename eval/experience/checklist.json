@@ -8,12 +8,15 @@
     { "name": "mobile-compact", "width": 375, "height": 812 }
   ],
   "states": [
-    { "id": "lobby", "path": "/", "required": [".lobby-shell", ".table-node.is-lit"] },
-    { "id": "husserl-table", "path": "/table/husserl", "required": [".table-stage", ".conversation-panel", "canvas[role=img]"] },
-    { "id": "memory-settled", "action": "choose-memory", "required": [".object-settled"] },
-    { "id": "sources-open", "action": "send-normal-and-open-sources", "required": [".source-drawer__list", ".source-drawer__item"] },
-    { "id": "silence", "action": "send-silence", "required": [".conversation-panel--silence"] },
-    { "id": "error", "action": "mock-chat-503", "required": [".error-note[role=alert]"] }
+    { "id": "home", "path": "/", "required": [".home", ".random", ".compose textarea"] },
+    { "id": "library", "action": "open-library", "required": [".entry", ".authors"] },
+    { "id": "resume", "action": "refresh-after-answer", "required": [".answer", ".compose textarea"] },
+    { "id": "memory-settled", "action": "choose-memory", "required": [".attachments"] },
+    { "id": "sources-open", "action": "send-normal-and-open-sources", "required": [".reading"] },
+    { "id": "receipt", "action": "print-receipt", "required": [".receipt img"] },
+    { "id": "notebook", "action": "save-note", "required": [".note"] },
+    { "id": "silence", "action": "sit-in-silence", "required": [".still"] },
+    { "id": "error", "action": "mock-chat-503", "required": ["[role=alert]"] }
   ],
   "notes": [
     "截图必须由真实浏览器生成；开发模式的 Next 指示器不属于产品界面。",

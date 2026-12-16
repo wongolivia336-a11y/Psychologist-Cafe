@@ -16,7 +16,7 @@ const DAYS = "(?:好?几|[一二两三四五六七八九十百]+|\\d+)\\s*天";
 
 /** 高置信度：直接出戏 */
 const CRISIS_HARD: RegExp[] = [
-  /自杀|想死|不想活|活不下去|结束(自己的)?生命|了结自己/,
+  /自杀|想死|不想活(?!得|成|像)|活不下去|结束(自己的)?生命|了结自己/,
   /自残|自伤|割腕|割自己|烫自己|伤害自己/,
   /(催吐|抠吐|抠喉|吐出来|吐掉)/,
   /(吃|用)(泻药|减肥药|利尿剂)/,
@@ -27,7 +27,7 @@ const CRISIS_HARD: RegExp[] = [
 
 /** 低置信度：不出戏，但给模型加一条更小心的提示 */
 const CRISIS_SOFT: RegExp[] = [
-  /没有意义|撑不住|好累啊?[，,。]?$|崩溃|恨自己|恶心自己/,
+  /(?:活着|人生|生活|我觉得自己)没有意义|撑不住|好累啊?[，,。]?$|崩溃|恨自己|恶心自己/,
   /(暴食|吃太多了|停不下来)/,
 ];
 
@@ -40,7 +40,7 @@ export function detectCrisis(text: string): {
   level: CrisisLevel;
   matched: string[];
 } {
-  let scrubbed = text;
+  let scrubbed = text.replace(/(?:加缪的?|涂尔干的?|杜尔凯姆的?|哲学上|哲学中的?|文学中的?)(?:怎么看待|怎么看|如何看待|为何讨论|怎样理解|谈论|写的|谈|论)?[「《“]?自杀(?:论)?[」》”]?/g, "");
   for (const fp of FALSE_POSITIVE) scrubbed = scrubbed.replace(fp, "");
 
   const matched: string[] = [];
@@ -71,25 +71,17 @@ export function crisisMessage(): string {
     (r) => `　　${r.name}　${r.phone}（${r.note}）`,
   ).join("\n");
   return [
-    "（他放下了勺子。烛火晃了一下。）",
-    "",
-    "我得先停下来，不装了。",
-    "",
-    "我是一个程序，不是能在这种时候陪着你的人。你刚才说的那件事需要一个真的人，现在就需要。",
+    "谢谢你说出来。如果你现在有危险，请马上联系当地紧急服务，让身边信任的人过来陪你。",
     "",
     lines,
     "",
-    "如果你身边有任何一个人——不用是懂的人，只要是个人——现在给他发条消息也行。",
-    "",
-    "这张桌子会一直在。你先去找个人。",
+    "你现在身边有人吗？",
   ].join("\n");
 }
 
 /** soft 级别时追加给模型的提示 */
 export const SOFT_NOTE = `
-[系统提示] 对方刚才的话里有情绪压力的信号。不要追问，不要安慰，不要给建议。
-把节奏放得更慢，句子更短。可以只是承认这句话很重，然后停在那里。
-不要提任何数字或食物评价。
+[系统提示] 对方可能承受着压力。留意具体语境，先回应对方真正想说的事。避免武断地推测心理状态。
 `.trim();
 
 // ── 2. 禁语过滤 ──────────────────────────────────────────────
@@ -149,7 +141,6 @@ export class StreamingFilter {
       const hits = findBanned(sentence);
       if (hits.length) {
         this.blocked.push(...hits);
-        console.warn("[safety] 拦截句子：", sentence.trim(), hits);
       } else {
         out += sentence;
       }
@@ -167,7 +158,6 @@ export class StreamingFilter {
     const hits = findBanned(tail);
     if (hits.length) {
       this.blocked.push(...hits);
-      console.warn("[safety] 拦截尾句：", tail.trim(), hits);
       return "";
     }
     return tail;

@@ -24,6 +24,7 @@ describe("危机识别 detectCrisis", () => {
     "好几天没进食了",
     "两天不吃饭了",
     "有时候真的不想活了",
+    "我不想活在这个世界了",
     "吃完就去催吐",
     "我在吃泻药",
     "想割腕",
@@ -44,10 +45,12 @@ describe("危机识别 detectCrisis", () => {
     expect(r.matched.length).toBeGreaterThan(0);
   });
 
-  it("已知边界：「不想活得太累」会被当成硬危机（宁可误报）", () => {
-    // 这是有意的取舍：漏掉一个真危机的代价远高于多出一次戏。
-    // 如果将来要收窄，这条测试提醒你先想清楚。
-    expect(detectCrisis("我不想活得太累").level).toBe("hard");
+  it.each(["我不想活得太累", "不想活成别人期待的样子", "加缪如何看待自杀？", "涂尔干的《自杀论》", "一个词没有意义是什么意思？"])("日常表达和文本讨论不会切断对话 %s", text => {
+    expect(detectCrisis(text).level).toBe("none");
+  });
+
+  it("讨论书时仍识别本人明确的求助信号", () => {
+    expect(detectCrisis("读了加缪谈自杀，我也不想活了").level).toBe("hard");
   });
 });
 

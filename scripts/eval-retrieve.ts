@@ -55,7 +55,7 @@ export async function runEval(goldPath: string): Promise<{
 }> {
   const gold = JSON.parse(await readFile(goldPath, "utf8")) as GoldFile;
   const index = await loadIndex();
-  const pool = index.chunks.filter((c) => c.philosopher === gold.source);
+  const pool = index.chunks.filter((c) => c.philosopher === gold.source && c.meta.license === "public-domain");
   const byId = new Map(pool.map((c) => [c.id, c]));
   const topK = gold.topK ?? 5;
   const vectorsReady = embeddingsEnabled() && Boolean(index.embedModel);
@@ -68,7 +68,7 @@ export async function runEval(goldPath: string): Promise<{
     }
     const perQuery: QueryResult[] = [];
     for (const item of gold.queries) {
-      const hits = await retrieve(item.q, { philosophers: [gold.source], topK, expand: cfg.expand });
+      const hits = await retrieve(item.q, { philosophers: [gold.source], topK, expand: cfg.expand, originalOnly: true, lexicalOnly: !cfg.needsVectors });
       let rank: number | null = null;
       hits.forEach((h, i) => {
         if (rank === null && inGold(byId.get(h.id)!, item.gold)) rank = i + 1;

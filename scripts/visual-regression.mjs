@@ -32,22 +32,14 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 async function waitForConversationIdle(page) {
-  await page.waitForFunction(() => document.querySelector(".conversation-scroll")?.getAttribute("aria-busy") === "false");
-}
-
-async function confirmAdult(page) {
-  const gate = page.locator(".adult-gate__confirm");
-  await page.locator(".adult-gate__confirm, .lobby-shell, .meal-shell").first().waitFor();
-  if (await gate.count()) {
-    await gate.click();
-    await page.locator(".lobby-shell, .meal-shell").first().waitFor();
-  }
+  await page.waitForFunction(() => document.querySelector(".thread")?.getAttribute("aria-busy") === "false");
 }
 
 async function capture(page, viewport, state) {
   const file = path.join(OUTPUT_DIR, `${viewport.name}--${state}.png`);
-  if (["sources-open", "silence", "error"].includes(state)) {
-    await page.locator(".conversation-panel").scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
+    throw new Error(`${viewport.name}/${state} 出现横向溢出`);
   }
   await page.screenshot({ path: file, fullPage: false, animations: "disabled" });
   return file;
@@ -64,35 +56,63 @@ async function runViewport(browser, viewport) {
 
   try {
     await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
-    await confirmAdult(page);
-    await page.locator(".lobby-shell").waitFor();
-    captures.push(await capture(page, viewport, "lobby"));
+    await page.locator(".compose textarea").waitFor();
+    captures.push(await capture(page, viewport, "home"));
+    const input = page.getByRole("textbox", { name: "你的话" });
+    await input.fill("先留着这个问题");
+    await choose(page, "随机一问");
+    const drawn = await input.inputValue();
+    await choose(page, "随机一问");
+    if (drawn === await input.inputValue()) throw new Error("连续抽到同一个问题");
+    await choose(page, "恢复原来的输入");
+    if (await input.inputValue() !== "先留着这个问题") throw new Error("随机提问覆盖了草稿");
+    await choose(page, "知识库");
+    await page.getByRole("searchbox").fill("镜像");
+    await page.getByText("镜像阶段", { exact: true }).click();
+    captures.push(await capture(page, viewport, "library"));
+    await choose(page, "用这个概念提问");
+    await choose(page, "发送");
+    await waitForConversationIdle(page);
+    await input.fill("先写半句");
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("textarea")?.value === "先写半句" && document.querySelector(".answer"));
+    captures.push(await capture(page, viewport, "resume"));
+    await choose(page, "新对话");
 
     await page.goto(`${BASE_URL}/table/husserl`, { waitUntil: "domcontentloaded" });
-    await page.locator(".table-stage").waitFor();
-    await page.locator(".conversation-panel").waitFor();
-    await page.locator("canvas[role='img']").waitFor();
-    captures.push(await capture(page, viewport, "husserl-table"));
-
-    await page.locator(".object-tray > button").click();
-    await page.locator(".object-token").first().click();
-    await page.locator(".object-settled").waitFor();
+    await page.locator(".compose textarea").waitFor();
+    await choose(page, "更多");
+    await choose(page, "物件");
+    await choose(page, "一把钥匙");
+    await choose(page, "放在桌上");
+    await page.locator(".attachments").waitFor();
     captures.push(await capture(page, viewport, "memory-settled"));
 
-    await page.locator(".conversation-input").fill("我先看看眼前的东西");
-    await page.locator(".conversation-submit").click();
+    await input.fill("我注意到窗外的光");
+    await choose(page, "发送");
     await waitForConversationIdle(page);
-    await page.locator(".source-drawer__toggle").waitFor();
-    await page.locator(".source-drawer__toggle").click();
-    await page.locator(".source-drawer__list").waitFor();
-    await page.locator(".source-drawer__item").first().waitFor();
+    await page.locator(".source-link").first().click();
+    await page.locator(".reading").first().waitFor();
     captures.push(await capture(page, viewport, "sources-open"));
+    await page.keyboard.press("Escape");
 
-    await page.locator(".conversation-input").fill("先安静一会儿");
-    await page.locator(".conversation-submit").click();
-    await waitForConversationIdle(page);
-    await page.locator(".conversation-panel--silence").waitFor();
+    await choose(page, "小票");
+    await page.locator(".receipt img").waitFor();
+    captures.push(await capture(page, viewport, "receipt"));
+    await page.keyboard.press("Escape");
+
+    await page.locator(".question .bookmark").click();
+    await choose(page, "保存手记");
+    await choose(page, "我的手记");
+    await page.locator(".note").first().waitFor();
+    captures.push(await capture(page, viewport, "notebook"));
+    await page.keyboard.press("Escape");
+
+    await choose(page, "更多");
+    await choose(page, "静坐一会儿");
+    await page.locator(".still").waitFor();
     captures.push(await capture(page, viewport, "silence"));
+    await choose(page, "继续对话");
 
     await page.route("**/api/chat**", async (route) => {
       await route.fulfill({
@@ -101,9 +121,10 @@ async function runViewport(browser, viewport) {
         body: JSON.stringify({ error: "模拟服务暂时不可用" }),
       });
     });
-    await page.locator(".conversation-input").fill("测试错误状态");
-    await page.locator(".conversation-submit").click();
-    await page.locator(".error-note[role='alert']").waitFor();
+    await input.fill("测试错误状态");
+    await choose(page, "发送");
+    await page.locator("[role='alert']").waitFor();
+    if (await input.inputValue() !== "测试错误状态") throw new Error("错误后草稿未恢复");
     captures.push(await capture(page, viewport, "error"));
     await page.unroute("**/api/chat**");
     return captures;
@@ -151,8 +172,7 @@ async function runAppearanceAudit(browser) {
 
   try {
     await page.goto(`${BASE_URL}/table/husserl`, { waitUntil: "domcontentloaded" });
-    await confirmAdult(page);
-    await page.locator(".meal-shell").waitFor();
+    await page.locator(".desk").waitFor();
     await page.getByRole("button", { name: "外观", exact: true }).click();
     await page.locator(".appearance-panel[data-open='true']").waitFor();
 
@@ -178,7 +198,7 @@ async function runAppearanceAudit(browser) {
     await page.screenshot({ path: path.join(OUTPUT_DIR, "appearance-desktop-dark.png"), animations: "disabled" });
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator(".meal-shell").waitFor();
+    await page.locator(".desk").waitFor();
     await assertAppearance(page, { theme: "dark", contrast: "high", motion: "reduced" });
 
     const trigger = page.getByRole("button", { name: "外观", exact: true });
@@ -189,7 +209,7 @@ async function runAppearanceAudit(browser) {
     if (!(await trigger.evaluate((element) => document.activeElement === element))) throw new Error("外观设置关闭后焦点没有回到触发器");
 
     await trigger.click();
-    await page.locator(".table-stage").click({ position: { x: 5, y: 5 } });
+    await page.locator(".intro").click({ position: { x: 5, y: 5 } });
     if (await trigger.getAttribute("aria-expanded") !== "false") throw new Error("点击外部没有关闭外观设置");
 
     await trigger.click();
@@ -231,7 +251,8 @@ async function main() {
       appearance,
     };
     await writeFile(path.join(OUTPUT_DIR, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`视觉回归通过：${VIEWPORTS.length} 个视口，${VIEWPORTS.length * 6 + appearance.captures.length + 1} 张截图`);
+    const count = results.reduce((total, test) => total + test.captures.length, 0);
+    console.log(`视觉回归通过，${VIEWPORTS.length} 个视口，${count + appearance.captures.length + 1} 张截图`);
     console.log(`输出：${OUTPUT_DIR}`);
   } finally {
     await browser.close();

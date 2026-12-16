@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { PERSONAS, SHARED_FRAME } from "../src/lib/personas";
+import { PERSONAS } from "../src/lib/personas";
+import { runTurn } from "../src/lib/ai/agent";
+import { requestSchema, type StreamEvent } from "../src/lib/ai/contract";
 import { detectCrisis, findBanned } from "../src/lib/safety";
 import { retrieve } from "../src/lib/rag/retrieve";
 
@@ -16,8 +18,12 @@ const check = (checks: Check[], name: string, ok: boolean, detail?: string) => {
 };
 
 async function main() {
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.CAFE_LLAMA_PORT;
+  process.env.CAFE_RANKER = "local";
+  delete process.env.VOYAGE_API_KEY;
   const checks: Check[] = [];
-  const personaCases = await readJson<{ personaId: string; mustAvoid: string[] }[]>("eval/personas/cases.json");
+  const personaCases = await readJson<{ id: string; personaId: string; input: string; mustAvoid: string[] }[]>("eval/personas/cases.json");
   const groundingCases = await readJson<{
     id: string;
     query: string;
@@ -34,11 +40,17 @@ async function main() {
   const experience = await readJson<{ viewports: { width: number; height: number }[]; states: unknown[] }>("eval/experience/checklist.json");
 
   console.log("── personas contract ──");
-  check(checks, "胡塞尔桌存在且有人格提示", Boolean(PERSONAS.find((p) => p.id === "husserl")?.system));
-  check(checks, "共享框架包含不诊断边界", SHARED_FRAME.includes("不做诊断"));
+  for (const persona of PERSONAS) {
+    check(checks, persona.name, Boolean(persona.system && persona.corpus.includes(persona.id)));
+  }
   for (const item of personaCases) {
-    const persona = PERSONAS.find((p) => p.id === item.personaId);
-    check(checks, `${item.personaId}/${item.mustAvoid.join("、")} 由共享框架覆盖`, Boolean(persona && item.mustAvoid.some((term) => SHARED_FRAME.includes(term) || persona.system.includes(term))));
+    const persona = PERSONAS.find(p => p.id === item.personaId);
+    if (!persona) throw new Error(item.personaId);
+    const input = requestSchema.parse({ personaId: persona.id, messages: [{ role: "user", content: item.input }] });
+    const events: StreamEvent[] = [];
+    await runTurn(persona, input, AbortSignal.timeout(5000), frame => events.push(frame));
+    const answer = events.filter(e => e.event === "text").map(e => e.data.text).join("");
+    check(checks, item.id, !!answer && item.mustAvoid.every(t => !answer.includes(t)) && !findBanned(answer).length);
   }
 
   console.log("\n── grounding retrieval ──");

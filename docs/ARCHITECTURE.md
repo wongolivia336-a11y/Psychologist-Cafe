@@ -1,53 +1,43 @@
-# Architecture and data review · 2026-10-27
+# 一轮谈话如何发生
 
-## Actual implementation
-
-| Area | Status | Evidence |
-| --- | --- | --- |
-| Framework | Implemented | Next.js 15.5, React 19, TypeScript, App Router |
-| Styling | Implemented | CSS custom properties plus Tailwind import; no component framework |
-| 3D | Implemented prototype | raw Three.js scene with Canvas fallback; no GLB loader, R3F or Motion |
-| AI | Implemented / credential-dependent | Anthropic SDK route, Zod validation, TurnPlan tool protocol, local Mock without API key |
-| Retrieval | Implemented | local BM25 index, query expansion, optional Voyage vectors |
-| Safety | Implemented guardrails | crisis bypass, banned-language stream filter, deterministic safety eval |
-| Rate limit | Implemented but deployment-dependent | in-memory fallback, optional Upstash REST store |
-| Database / auth | Missing by design | no client, schema, migration, identity or persistent messages |
-
-The chat route emits SSE events, but the real Anthropic call currently completes a TurnPlan before it emits text. This is an event protocol, not verified token-by-token upstream streaming. Mock mode is explicitly local and not a model evaluation.
-
-## Current API contract
-
-| Route | Input | Behaviour | Boundary |
-| --- | --- | --- | --- |
-| POST /api/chat | persona, bounded messages, optional still life and memory object | validates, rate-limits, safety-checks, retrieves sources, sends TurnPlan/SSE | Browser-supplied assistant turns are discarded; only recent user text is sent to a provider |
-| POST /api/dish | base64 image and media type | validates, rate-limits real model calls, returns neutral visual properties | no calorie, weight, quantity, body or diagnostic output |
-
-Every request is stateless. “Tables are isolated” currently means no application database exists from which cross-table context can be read. This is stronger than a client-side tab filter for the prototype, but it does not provide a persistent, multi-user privacy guarantee.
-
-## Proposed production boundary — not implemented
-
-```mermaid
-erDiagram
-  PROFILE ||--o{ USER_PREFERENCE : owns
-  PROFILE ||--o{ TABLE_SESSION : starts
-  TABLE_SESSION ||--o{ MESSAGE : contains
-  TABLE_SESSION ||--o{ MEMORY_OBJECT : may_hold
-  PROFILE ||--o{ CONSENT_RECORD : accepts
-  TABLE_SESSION ||--o{ SAFETY_EVENT : may_create
+```text
+输入 + 可选视角                         手记簿（浏览器）
+    │                                    │ 人物范围、相关词、时间
+    ├──────── 用户能看见并移除本轮手记 ◀──┘
+    ▼
+POST /api/chat  → 结构校验 → 危机 / 静坐 / 轻声 / 对话
+                                    │
+                查手记直接返回原句，其他问题按当前话题检索
+                                    │
+              本地或 Jev 排序 → 最多三个出处 → Claude 或 llama.cpp
+                                    │
+               完整句过滤与引用校验 → text / sources / done
 ```
 
-Suggested minimum tables: profiles, user_preferences, table_sessions, messages, memory_objects, consent_records, safety_events and deletion_jobs. Use UUID primary keys, a profile_id foreign key and a table_session_id foreign key on every conversation-related row. Row-level security must scope every read and write to the authenticated owner and current session. Memory objects must remain separate from a chronological message timeline.
+## 角色与状态
 
-Suggested retention policy: default anonymous sessions are ephemeral; accounts opt into persistence; images never become memory automatically; consent records carry policy version; deletion creates a queued, auditable request with a defined backup expiry. This is an architecture proposal, not a claim that the current deploy has these protections.
+[Desk.tsx](../src/components/Desk.tsx) 是首页和旧人物链接共用的界面。`/notice` 重定向到首页。`/table/[id]` 预选人物。默认的 `all` 视角在全部作者中检索，点名作者可缩小范围。切换视角保留已显示的对话，模型只接收当前视角连续的上下文。第一轮从用户的真实输入开始。
 
-## Security and privacy review
+[useConversation.ts](../src/components/useConversation.ts) 在 sessionStorage 中按页面入口暂存视角、草稿和最近 30 条消息。未完成的回复、危机轮次、照片和物件不写入恢复记录。「新对话」重置当前记录。系统禁用存储时仍能提问。
 
-- Provider keys remain server-side in environment variables; none are exposed to browser code.
-- Conversation context is capped at 6,000 recent user characters. Client assistant messages do not become provider authority.
-- The application code does not persist chats, images or memory objects. Hosting, error and proxy logs still require deployment-owner review.
-- Upstash absence makes rate limiting per-instance and fail-open if its store fails. Production needs shared storage, alerting and an explicit availability decision.
-- No authenticated identity means there is no verified ownership, deletion API, cross-device sync or persistent session isolation.
+[notes.ts](../src/lib/notes.ts) 保存最多 60 条、每条 480 字的手记。用户选择保存的句子可以来自双方，保存前可以改写。浏览器先按视角筛选，再按词项稀有度、重复出现的主题和保存时间排序。只在用户泛问「上次说了什么」时允许回退到最近两条。具体查找记录时，直接返回手记或此前发言里的原文。没有匹配项时不让模型猜测。照片和桌面物件不自动保存。相关性计算在浏览器里进行，服务端只收到本轮选中的文字。
 
-## Deployment and cost
+## 检索
 
-The build generates a 6.5MB local retrieval index and traces it into the chat function. Production needs ANTHROPIC_API_KEY; Voyage and Upstash are optional but recommended for semantic recall and shared limits. There is no Vercel configuration file; CI runs typecheck, index, tests and retrieval/contract evaluations on GitHub Actions.
+[build-index.ts](../scripts/build-index.ts) 读取原著与概念札记，按段落或标题切分并保留来源。德文 OCR 的章节来自编号序列对齐，局部识别会有误差。胡塞尔选段保留扫描本链接。中文札记是编辑概述。
+
+[reading.ts](../src/lib/ai/reading.ts) 识别追问，沿用最近的实质问题。中文札记按问题、标题、标签、场景和正文筛选。构建时把问题、解释和例子分别编码，运行时用本地 BGE 的余弦相似度补充排序。德文原著用跨语言查询扩展和 BM25，按研究主题优先保留一个相关章节。Voyage 可选，使用 RRF 融合原著和札记候选。
+
+[jev.ts](../src/lib/ai/jev.ts) 把当前检索问题和候选片段交给 Jev，按各段对应的概率排序。手记簿与历史回答不进入这一步。明确选择的条目保留首位，其他候选需达到 0.5。线上在 2.2 秒超时或协议不完整时回到本地排序。评测独立使用更长超时，失败时直接报错。
+
+[知识库](../src/components/Library.tsx) 的中文目录在构建时从同一份索引提取，只传公开札记，不传向量、私有资料或词频。每个条目在 `tags:` 行下用 `ask:` 保存问题，正文第一段写解释，其余段落写例子。修改后运行 `npm run index` 并重启开发服务。原著页通过 `POST /api/library` 查询公版篇章，仅做本地词法匹配。
+
+## 模型与事件
+
+- [agent.ts](../src/lib/ai/agent.ts) 和 [model.ts](../src/lib/ai/model.ts) 区分路由决策与提供商协议。静坐和危机直接返回，轻声场景保留相关资料。客户端取消会传到检索与模型请求。
+- 先前用户消息和通过服务端签名的回复共同占用 6000 字历史预算。回复凭据按角色和内容签名，密钥轮换后旧凭据失效。它只验证文本来源，不证明用户身份或对话顺序。手记、物件、照片描述以用户权限进入当轮消息。
+- Claude 通过 `compose_turn` 提交结构化观察、问题和引用编号。观察分片累积成完整句子后通过过滤器发送。客户端只能看到安全正文、来源与完成事件。只接受本轮存在的规范编号。被过滤的回答不再标注引用。
+- `sourceRefs` 表示模型选择的参考项，界面把其余结果列作延伸阅读。引用归属校验不会验证模型对原著的解释。
+- 模型尚未送出正文就返回 API 错误时，切回标有来源的本地检索。付费调用超出预算时也可继续检索，此时保留本地 BGE，跳过外部请求。部分回复后的错误、网络中断或取消均恢复输入草稿。模型调用与浏览器之间用 SSE 传递 UTF-8 事件。
+- 本机 llama.cpp 使用流式对话接口。浏览器只接收正文和受检索范围约束的来源。本机模式的签名随进程重启而轮换。
+- 生成小票只使用本地字体、插图和选中的回复。图片由浏览器生成，用户决定是否下载。
