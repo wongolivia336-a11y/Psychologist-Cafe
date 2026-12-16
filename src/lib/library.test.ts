@@ -11,6 +11,7 @@ import { runTurn } from "./ai/agent";
 import { readEvents } from "./ai/client";
 import { readForTurn } from "./ai/reading";
 import { history } from "./ai/history";
+import { openingContext } from "./prompt";
 import { guests } from "./guests";
 import { _setStore } from "./ratelimit";
 
@@ -32,6 +33,15 @@ describe("library", () => {
     const input = question("今天散步的时候想到了一件事");
     expect(input.personaId).toBe("all");
     expect(history(reader, input)).toEqual(input.messages);
+  });
+  it("only shares the current seat’s printed opener with the first model turn", () => {
+    const guest = getPersona("beauvoir")!;
+    const input = { ...question("我想搬走"), showOpening: true, personaId: guest.id };
+    expect(history(guest, input)).toEqual(input.messages);
+    expect(openingContext(guest, input)).toContain("如果不用解释，你会怎么选？");
+    expect(openingContext(guest, { ...input, showOpening: false })).toBe("");
+    input.messages.push({role: "user", content: "谈谈自由"});
+    expect(openingContext(guest, input)).toBe("");
   });
   it("can sample across all authors or from a chosen one without repeating the draft", () => {
     expect(cards.length).toBeGreaterThanOrEqual(24);

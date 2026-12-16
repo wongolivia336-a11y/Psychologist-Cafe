@@ -2,7 +2,7 @@ import { llamaPort } from "./provider";
 import { z } from "zod";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
-import { formatSources } from "../prompt";
+import { formatSources, openingContext } from "../prompt";
 import { history } from "./history";
 import { exampleNumber } from "./context";
 import type { TurnInput } from "./contract";
@@ -53,6 +53,7 @@ export async function composeLocal(
     persona.system,
     "说中文，像聪明的朋友在桌边聊天。直接从一句具体的话或动作开始。日常对话默认只说两三句，约八十字。需要展开时再展开。只说一个新的观察，省掉寒暄、概括、说教和结尾提问。",
     "追问举例时直接讲一个新人物的小故事，换地点、换职业，不重复用户的原场景或上个例子。手记是用户提供的背景，只在相关时用。严守原有细节，不猜测他人的动机、经历或工作规定。资料无关就忽略。不下诊断。",
+    openingContext(persona, input),
     soft && SOFT_NOTE,
     reference.length && "下列是参考资料，勿照抄。只在用到资料时在句末用 [序号] 标注出处，如 [1]。\n" + formatSources(reference),
   ].filter(Boolean).join("\n");

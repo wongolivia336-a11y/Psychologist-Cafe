@@ -8,7 +8,9 @@ export type Line = ChatMessage & { view: GuestId; sources?: Source[]; mode?: Mod
 
 export function useConversation(initialView: Guest) {
   const key = "cafe:session:" + initialView.id;
-  const [guest, select] = useState(initialView);
+  // Keep the existing home storage key so older tabs retain their draft and seat.
+  const first = initialView.id === "all" ? guestById("beauvoir")! : initialView;
+  const [guest, select] = useState(first);
   const [ready, setReady] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, write] = useState("");
@@ -41,7 +43,7 @@ export function useConversation(initialView: Guest) {
       const saved = complete.slice(-30).filter((line, i, items) =>
         line.mode !== "crisis" && items[i + 1]?.mode !== "crisis");
       const input = pending ? lines.at(-2)?.content : draft;
-      if (!saved.length && !input && guest.id === initialView.id) sessionStorage.removeItem(key);
+      if (!saved.length && !input && guest.id === first.id) sessionStorage.removeItem(key);
       else sessionStorage.setItem(key, JSON.stringify({ view: guest.id, lines: saved, draft: input }));
     } catch { /* Storage unavailable or full. */ }
   }, [ready, key, guest, initialView, busy, lines, draft]);
@@ -50,7 +52,7 @@ export function useConversation(initialView: Guest) {
     if (controller.current) return;
     setLines([]);
     setError("");
-    select(initialView);
+    select(first);
     write("");
   }
 
@@ -70,7 +72,7 @@ export function useConversation(initialView: Guest) {
     setLines([...lines, user, answer]);
     try {
       await ask({
-        personaId: guest.id, ...context,
+        personaId: guest.id, showOpening: lines.length === 0, ...context,
         messages: [...prior.slice(-30), user],
       }, request.signal, frame => {
         if (request.signal.aborted) return;

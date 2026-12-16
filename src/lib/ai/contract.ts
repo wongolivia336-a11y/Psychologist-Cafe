@@ -3,6 +3,7 @@ import { NOTE_LENGTH } from "../notes";
 import type { Ranking } from "./reading";
 
 export const requestSchema = z.object({
+  showOpening: z.boolean().optional(),
   personaId: z.string().min(1).max(40).default("all"),
   messages: z.array(z.object({
     role: z.enum(["user", "assistant"]),

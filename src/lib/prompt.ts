@@ -1,3 +1,4 @@
+import { opening } from "./guests";
 import type { Persona } from "./personas";
 import { SHARED_FRAME } from "./personas";
 import type { Retrieved } from "./rag/types";
@@ -11,9 +12,15 @@ export function formatSources(chunks: Retrieved[]) {
   }).join("\n\n");
 }
 
-export function buildSystem(persona: Persona, sources: Retrieved[], soft: boolean) {
+// The client indicates which UI was visible. The actual text is always ours.
+export function openingContext(persona: Persona, input: TurnInput) {
+  if (!input.showOpening || input.messages.length !== 1) return "";
+  return `桌上的开场问题是「${opening[persona.id].join("")}」。对方可能在回答它，也可以自由换题。只回应对方发来的文字，切勿假装亲眼看到对方描述的事物。`;
+}
+
+export function buildSystem(persona: Persona, sources: Retrieved[], soft: boolean, input: TurnInput) {
   return [
-    SHARED_FRAME, persona.system, soft ? SOFT_NOTE : "",
+    SHARED_FRAME, persona.system, openingContext(persona, input), soft ? SOFT_NOTE : "",
     sources.length ? "本轮参考资料\n" + formatSources(sources) : "本轮没有相关资料，sourceRefs 留空。",
   ].filter(Boolean).join("\n\n");
 }

@@ -53,9 +53,10 @@ function Rain() {
   </button>;
 }
 
-export default function Header({ browse, start, onNote }: {
+export default function Header({ browse, start, onNote, onPanel }: {
   browse: () => void;
   start?: () => void;
+  onPanel: () => void;
   onNote: (note: Note) => void;
 }) {
   const [notes, open] = useState(false);
@@ -66,11 +67,9 @@ export default function Header({ browse, start, onNote }: {
       </Link>
       <nav aria-label="主导航">
         {start && <button className="new" onClick={start} aria-label="新对话"><Icon name="pen"/><span>新对话</span></button>}
-        <button onClick={browse}><Icon name="book" size={19}/>知识库</button>
-        <button onClick={() => open(true)} aria-label="我的手记"><Icon name="pin"/><span>手记</span></button>
-        <span className="nav-split" />
-        <Rain />
-        <ArtDirectionControl/>
+        <button onClick={browse}>知识库</button>
+        <button onClick={() => { onPanel(); open(true); }} aria-label="我的手记">手记</button>
+        <ArtDirectionControl rain={<Rain />}/>
       </nav>
     </div>
     {notes && <Notebook onClose={() => open(false)} onPick={onNote}/>}

@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { guestById, perspectives, viewLabel, type Guest } from "@/lib/guests";
+import { guestById, type Guest } from "@/lib/guests";
 import { drawQuestion, type Concept } from "@/lib/library";
 import { recallNotes, rememberRequest, remember } from "@/lib/notes";
 import { detectCrisis } from "@/lib/safety";
 import { developPhoto, type Photo } from "@/lib/photo";
 import { Icon } from "./Icon";
 import Header from "./Header";
+import RoundTable from "./RoundTable";
+import { useDictation } from "./useDictation";
 import { Thread } from "./Thread";
 import { useConversation } from "./useConversation";
 import { useNotebook } from "./Notebook";
@@ -29,6 +31,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   const [backup, backupDraft] = useState<{ text: string; view: Guest }>();
   const { notes, recall } = useNotebook();
   const [notice, notify] = useState("");
+  const voice = useDictation(draft, write, notify);
   const saveText = rememberRequest(draft);
   const [skipped, skip] = useState<string[]>([]);
   const matched = recall && draft.trim() && !saveText
@@ -57,11 +60,15 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   }, [notes, initialView, write]);
   useEffect(() => {
     const box = input.current;
-    if (box) {
+    if (!box) return;
+    const fit = () => {
       box.style.height = "0";
-      box.style.height = Math.min(box.scrollHeight, 160) + "px";
-    }
-  }, [draft, quiet, active]);
+      box.style.height = Math.min(box.scrollHeight + 1, 160) + "px";
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [draft, quiet, active, voice.listening, backup, busy]);
   useEffect(() => {
     if (!more) return;
     const outside = (event: PointerEvent) => {
@@ -95,6 +102,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
 
   function fill(value: string, view = guest) {
     if (busy) return;
+    voice.cancel();
     if (draft && !backup) backupDraft({ text: draft, view: guest });
     setQuiet(false);
     skip([]);
@@ -104,7 +112,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   }
 
   function submit() {
-    if (busy || uploading || !draft.trim()) return;
+    if (busy || voice.listening || uploading || !draft.trim()) return;
     expand(false);
     notify("");
     if (saveText && detectCrisis(saveText).level !== "hard") {
@@ -126,6 +134,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
 
   function start() {
     if (busy) return;
+    voice.cancel();
     reset();
     upload.current?.abort();
     show(null);
@@ -137,86 +146,81 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
 
-  return <div className={`desk ${active ? "active" : "home"}`}>
-    <Header browse={() => browse(true)} start={(active || draft || quiet || memory || photo) && !busy ? start : undefined}
-      onNote={note => fill(note.text, guestById(note.guest))}/>
-    <main className={quiet ? "still" : "workspace"}>
-      {(!active || quiet) && <picture>
-        <source media="(max-width: 720px) and (orientation: portrait)" srcSet="/assets/walk-mobile.webp"/>
-        <img className="landscape" src="/assets/walk.webp" alt="" fetchPriority="high"/>
-      </picture>}
-      {quiet ? <button className="secondary" onClick={() => setQuiet(false)}>继续对话 <Icon name="arrow"/></button> : <>
-        {active ? <Thread lines={lines} busy={busy}/> : <div className="intro">
-          <svg className="rising" viewBox="0 0 96 49" fill="none" aria-hidden="true">
-            {Array.from({ length: 39 }, (_, i) => <path key={i} d={`M48 1v${i % 2 ? 20 : 31}`}
-              transform={`rotate(${(i-19)*180/38} 48 48)`} stroke="currentColor" strokeWidth="1.2"/>)}
-          </svg>
-          <h1>此刻，你在想什么？</h1>
-        </div>}
-        <div className="compose column">
-          {notice && <p className="hint" role="status">{notice}</p>}
-          {(error || photoError) && <p role="alert">{photoError || error}</p>}
-          <form onSubmit={event => { event.preventDefault(); submit(); }}>
-            {!!matched.length && <div className="matches">
-              <span>带上手记</span>
-              {matched.map(n => <button key={n.id} type="button" title={n.text} aria-label={`本轮不带手记 ${n.text}`}
-                onClick={() => skip(ids => [...ids, n.id])}>
-                <Icon name="pin" size={13}/><span>{n.text}</span><Icon name="close" size={14}/>
-              </button>)}
-            </div>}
-            {(memory || photo || uploading) && <div className="attachments">
-              {memory && <button type="button" onClick={() => setPicking(true)} title={memory.label}>
-                <Icon name="box" size={16}/>{memory.object}<Icon name="pen" size={13}/></button>}
-              {photo && <button type="button" aria-label="收起照片" title={photo.dish.note ?? "收起照片"} onClick={() => show(null)}>
-                <img src={photo.preview} alt="照片"/>{photo.dish.colors.slice(0, 2).join(" · ")}<Icon name="close" size={15}/></button>}
-              {uploading && <button type="button" onClick={() => upload.current?.abort()}>正在读取，取消</button>}
-            </div>}
-            <textarea ref={input} aria-label="你的话" data-gramm="false" data-gramm_editor="false" rows={1} maxLength={3000} readOnly={busy}
-              value={draft} placeholder={busy ? "正在回复…" : active ? "接着问，或换个话题…" : "写下一个念头，或随便问点什么…"}
-              onChange={e => { write(e.target.value); backupDraft(undefined); }}
-              onKeyDown={e => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}/>
-            <div className="tools">
-              <div className="extras" ref={extra} onBlur={e => {
-                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) expand(false);
-              }}>
-                <button type="button" aria-label="更多" className="plus" aria-expanded={more} disabled={busy}
-                  onClick={() => expand(!more)}><Icon name="plus" size={20}/></button>
-                {more && <div className="extra-actions">
-                  <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>照片</button>
-                  <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>物件</button>
-                  <button type="button" onClick={() => { expand(false); setQuiet(true); }}><Icon name="coffee"/>静坐一会儿</button>
+  return <div className={`desk ${active && !quiet ? "active" : "home"}`}>
+    <Header browse={() => { voice.cancel(); browse(true); }} start={(active || draft || quiet || memory || photo || voice.listening) && !busy ? start : undefined}
+      onPanel={voice.cancel} onNote={note => fill(note.text, guestById(note.guest))}/>
+    <main className="workspace">
+      <RoundTable guest={guest} choose={view => { select(view); skip([]); }} busy={busy || voice.listening}
+        active={active} quiet={quiet}>
+        {quiet ? <button className="secondary resume" onClick={() => setQuiet(false)}>继续对话 <Icon name="arrow"/></button> : <>
+          {active && <Thread lines={lines} busy={busy}/>}
+          <div className="compose column">
+            {notice && <p className="hint" role="status">{notice}</p>}
+            {(error || photoError) && <p role="alert">{photoError || error}</p>}
+            <form data-voice={voice.listening} onSubmit={event => { event.preventDefault(); submit(); }}>
+              {!!matched.length && <div className="matches">
+                <span>带上手记</span>
+                {matched.map(n => <button key={n.id} type="button" title={n.text} aria-label={`本轮不带手记 ${n.text}`}
+                  onClick={() => skip(ids => [...ids, n.id])}>
+                  <Icon name="pin" size={13}/><span>{n.text}</span><Icon name="close" size={14}/>
+                </button>)}
+              </div>}
+              {(memory || photo || uploading) && <div className="attachments">
+                {memory && <button type="button" onClick={() => setPicking(true)} title={memory.label}>
+                  <Icon name="box" size={16}/>{memory.object}<Icon name="pen" size={13}/></button>}
+                {photo && <button type="button" aria-label="收起照片" title={photo.dish.note ?? "收起照片"} onClick={() => show(null)}>
+                  <img src={photo.preview} alt="照片"/>{photo.dish.colors.slice(0, 2).join(" · ")}<Icon name="close" size={15}/></button>}
+                {uploading && <button type="button" onClick={() => upload.current?.abort()}>正在读取，取消</button>}
+              </div>}
+              <div className="entry-line">
+                <textarea ref={input} aria-label="你的话" data-gramm="false" data-gramm_editor="false" rows={1} maxLength={3000} readOnly={busy || voice.listening}
+                  value={draft} placeholder={busy ? "正在回复…" : voice.listening ? "在听…" : active ? "接着说…" : "说点什么…"}
+                  onChange={e => { write(e.target.value); backupDraft(undefined); }}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}/>
+                {voice.listening ? <div className="voice-tools">
+                  <button type="button" aria-label="取消听写" onClick={voice.undo}><Icon name="close" size={21}/></button>
+                  <span className="sound" data-speaking={voice.speaking} role="status" aria-label="正在听写">
+                    {Array.from({ length: 25 }, (_, i) => <i key={i} style={{ animationDelay: -i * .18 + "s",
+                      height: (4 + Math.sin(i * Math.PI / 24) * (15 + 8 * Math.cos(i * 4))) + "px" }}/>)}
+                  </span>
+                  <button type="button" className="send" aria-label="结束听写" onClick={voice.finish}><Icon name="check" size={24}/></button>
+                </div> : <div className="tools">
+                  <div className="extras" ref={extra} onBlur={e => {
+                    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) expand(false);
+                  }}>
+                    <button type="button" aria-label="更多" className="plus" aria-expanded={more} disabled={busy}
+                      onClick={() => expand(!more)}><Icon name="plus" size={20}/></button>
+                    {more && <div className="extra-actions">
+                      <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>照片</button>
+                      <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>物件</button>
+                      <button type="button" onClick={() => { expand(false); setQuiet(true); }}><Icon name="coffee"/>静坐一会儿</button>
+                    </div>}
+                    <input hidden type="file" ref={file} accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => {
+                      const image = event.target.files?.[0];
+                      if (image) void addPhoto(image);
+                      event.currentTarget.value = "";
+                    }}/>
+                  </div>
+                  {backup && !busy && <button type="button" className="undo" title="恢复原来的输入" aria-label="恢复原来的输入"
+                    onClick={() => { fill(backup.text, backup.view); backupDraft(undefined); }}><Icon name="undo" size={17}/></button>}
+                  <button type="button" className="random" title="随机一问" disabled={busy} aria-label="随机一问" onClick={() => {
+                    const next = drawQuestion(cards, guest.id, draft);
+                    if (next) fill(next);
+                  }}><Icon name="shuffle" size={22}/></button>
+                  {!busy && <button type="button" aria-label="语音输入" title="使用浏览器语音识别" onClick={() => { expand(false); voice.start(); }}><Icon name="mic" size={23}/></button>}
+                  {busy ? <button key="stop" type="button" className="send" aria-label="停止回复" onClick={stop}><Icon name="stop"/></button>
+                    : <button key="send" type="submit" className="send" aria-label="发送" disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
                 </div>}
-                <input hidden type="file" ref={file} accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => {
-                  const image = event.target.files?.[0];
-                  if (image) void addPhoto(image);
-                  event.currentTarget.value = "";
-                }}/>
               </div>
-              <label className="perspective">
-                <Icon name="lens" size={18}/>{viewLabel(guest)}<Icon name="down" size={14}/>
-                <select aria-label="选择视角" value={guest.id} disabled={busy} onChange={event => {
-                  select(guestById(event.target.value)!); skip([]);
-                }}>
-                  {perspectives.map(view => <option key={view.id} value={view.id}>{viewLabel(view)}</option>)}
-                </select>
-              </label>
-              {backup && !busy && <button type="button" className="undo" title="恢复原来的输入" aria-label="恢复原来的输入"
-                onClick={() => { fill(backup.text, backup.view); backupDraft(undefined); }}><Icon name="undo" size={17}/></button>}
-              <button type="button" className="random" disabled={busy} aria-label="随机一问" onClick={() => {
-                const next = drawQuestion(cards, guest.id, draft);
-                if (next) fill(next);
-              }}><Icon name="shuffle" size={17}/><span>随机一问</span></button>
-              {busy ? <button key="stop" type="button" className="send" aria-label="停止回复" onClick={stop}><Icon name="stop"/></button>
-                : <button key="send" type="submit" className="send" aria-label="发送" disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
-            </div>
-          </form>
-        </div>
-      </>}
+            </form>
+          </div>
+        </>}
+      </RoundTable>
     </main>
     {picking && <Objects current={memory} onChange={item => { place(item); setPicking(false); }} onClose={() => setPicking(false)}/>}
     {browsing && <Library cards={cards} originalCount={originalCount} onClose={() => browse(false)} onChoose={card => {

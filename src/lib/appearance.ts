@@ -49,15 +49,15 @@ function createAppearance() {
   }
   function appearanceTokens(p: AppearancePreferences, systemDark: boolean) {
     const dark = p.theme === "dark" || (p.theme === "system" && systemDark), high = p.contrast === "high";
-    const hue = { gallery: 85, mineral: 155, nocturnal: 245 }[p.direction];
+    const hue = { gallery: dark ? 176 : 85, mineral: 155, nocturnal: 245 }[p.direction];
     const shift = (p.brightness - 100) / 100;
     const tone = (light: number, night: number, saturation = 0.025) =>
       oklchHex((dark ? night : light) + shift * 0.22, saturation * p.chroma / 100, hue);
-    const ink = dark ? "#f1f2ea" : "#262924";
+    const ink = dark ? "#f1f2ea" : "#0a342e";
     return {
-      "--ink": tone(0.985, 0.218, 0.009), "--raised": tone(0.956, 0.263, 0.014),
-      "--paper": ink, "--muted": high ? ink : dark ? "#cfc5b6" : "#6a6d64",
-      "--accent": dark ? "#f19872" : "#99512f",
+      "--ink": tone(0.954, 0.238, 0.088), "--raised": tone(0.916, 0.295, 0.073),
+      "--paper": ink, "--muted": high ? ink : dark ? "#cfc5b6" : "#486359",
+      "--accent": dark ? "#8fdbd8" : "#007660",
       "--line": high ? ink : dark ? "#f2dfbf40" : "#292f261f",
       "--shadow": dark ? "#00000055" : "#2827190e",
     };

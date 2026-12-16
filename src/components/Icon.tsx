@@ -1,4 +1,6 @@
 const paths = {
+  mic: "M8 6a4 4 0 1 1 8 0v5a4 4 0 1 1-8 0ZM4 10v1a8 8 0 0 0 16 0v-1M12 19v3m-3 0h6",
+  menu: "M2 8h20M2 16h20",
   plus: "M5 12h14M12 5v14",
   search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5",
   lens: "M14.8 12a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Zm7.2 0a6.4 6.4 0 1 1-12.8 0 6.4 6.4 0 1 1 12.8 0Z",
@@ -35,8 +37,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export function Mark() {
-  return <svg width="33" height="33" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    {[0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].map(angle =>
-      <ellipse key={angle} transform={`rotate(${angle} 20 20)`} cx="20" cy="20" rx="7" ry="18" stroke="currentColor" strokeWidth="1.35"/>)}
+  return <svg width="50" height="27" viewBox="0 0 100 51" fill="currentColor" aria-hidden="true">
+    {Array.from({ length: 18 }, (_, i) => <path key={i} d="M50 50 45.96.4A50 50 0 0 1 54.04.4Z"
+      transform={`rotate(${i * 10 - 85} 50 50)`}/>)}
   </svg>;
 }

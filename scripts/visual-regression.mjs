@@ -60,6 +60,14 @@ async function runViewport(browser, viewport) {
     captures.push(await capture(page, viewport, "home"));
     const input = page.getByRole("textbox", { name: "你的话" });
     await input.fill("先留着这个问题");
+    const seat = page.getByRole("combobox", { name: "选择视角" });
+    await choose(page, "上一席");
+    await page.waitForFunction(() => document.querySelector(".seat-name select")?.value === "zizek");
+    await choose(page, "下一席");
+    await page.waitForFunction(() => document.querySelector(".seat-name select")?.value === "beauvoir");
+    if (await input.inputValue() !== "先留着这个问题") throw new Error("切换席位覆盖了草稿");
+    await seat.selectOption("all");
+    if (await seat.inputValue() !== "all") throw new Error("不能切换到全部视角");
     await choose(page, "随机一问");
     const drawn = await input.inputValue();
     await choose(page, "随机一问");
@@ -110,7 +118,7 @@ async function runViewport(browser, viewport) {
 
     await choose(page, "更多");
     await choose(page, "静坐一会儿");
-    await page.locator(".still").waitFor();
+    await page.getByRole("button", { name: "继续对话" }).waitFor();
     captures.push(await capture(page, viewport, "silence"));
     await choose(page, "继续对话");
 
@@ -209,7 +217,7 @@ async function runAppearanceAudit(browser) {
     if (!(await trigger.evaluate((element) => document.activeElement === element))) throw new Error("外观设置关闭后焦点没有回到触发器");
 
     await trigger.click();
-    await page.locator(".intro").click({ position: { x: 5, y: 5 } });
+    await page.locator(".compose textarea").click();
     if (await trigger.getAttribute("aria-expanded") !== "false") throw new Error("点击外部没有关闭外观设置");
 
     await trigger.click();

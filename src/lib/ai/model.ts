@@ -13,7 +13,7 @@ export async function compose(
   const stream = anthropic().messages.stream({
     model: MODEL,
     max_tokens: 1500,
-    system: buildSystem(persona, sources, soft),
+    system: buildSystem(persona, sources, soft, input),
     tools: [TURN_PLAN_TOOL],
     tool_choice: { type: "tool", name: "compose_turn", disable_parallel_tool_use: true },
     messages: history(persona, input),
