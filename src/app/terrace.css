@@ -19,7 +19,7 @@
 .desk nav > button { text-shadow: 0 0 6px #fff8e4; }
 [data-theme=dark] .desk nav > button { text-shadow: none; }
 .desk .wordmark strong { font-size: clamp(28px, 3vw, 62px); letter-spacing: .04em; }
-.desk .wordmark svg { width: clamp(49px, 5.55vw, 107px); height: auto; }
+.desk .wordmark svg { width: clamp(34px, 3.55vw, 72px); height: auto; }
 .desk .wordmark:hover svg { transform: none; }
 .desk nav { font: 600 clamp(16px, 1.45vw, 24px)/1.4 var(--song); gap: clamp(18px, 2.4vw, 52px); }
 .desk nav .new { font: 500 14px/1.4 system-ui, sans-serif; }
@@ -143,7 +143,7 @@
 .active .coffee { width: min(15vw, 28dvh); }
 .active .site-header { background: linear-gradient(#fff1d9df, transparent); }
 .active .wordmark strong { font-size: clamp(26px, 2.2vw, 42px); }
-.active .wordmark svg { width: clamp(44px, 4.3vw, 76px); }
+.active .wordmark svg { width: clamp(32px, 2.8vw, 57px); }
 [data-theme=dark] .terrace { filter: brightness(.62) saturate(.8); }
 [data-theme=dark] .desk .site-header { color: var(--paper); background: linear-gradient(#071e1ce0, transparent); }
 [data-theme=dark] :is(.tulip,.coffee) { filter: brightness(.7); }
@@ -161,7 +161,7 @@
   .desk nav { gap: 15px; font-size: 15px; }
   .desk .wordmark { gap: 6px; }
   .desk .wordmark strong { font-size: 23px; }
-  .desk .wordmark svg { width: 40px; }
+  .desk .wordmark svg { width: 31px; }
   .desk .appearance-trigger { width: 23px; }
   .desk nav .new { width: 22px; }
   .seat-name { font-size: 17px; }
@@ -194,7 +194,7 @@
 @media (max-height: 630px) {
   .desk { --header: 51px; }
   .desk .wordmark strong { font-size: 21px; }
-  .desk .wordmark svg { width: 39px; }
+  .desk .wordmark svg { width: 28px; }
   .tabletop, .active .tabletop { padding-bottom: max(9px, env(safe-area-inset-bottom)); }
   .home .tabletop { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .desk .selector { margin-top: 31px; }

@@ -43,16 +43,17 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
     return recallNotes(notes, guest.id, text).filter(n => !skipped.includes(n.id) && n.text !== text.trim());
   }
   const matched = matchNotes(draft);
-  const call = useVoiceCall(guest.id, (words, spoken, delta) => {
+  const call = useVoiceCall(guest.id, lines.length, (words, spoken, delta) => {
     const relevant = spoken ? matchNotes(words) : matched;
     return send(words, { memory, dish: photo?.dish, notes: relevant.map(n => n.text) }, { spoken, delta });
   }, stop);
+  const pending = call.phase && call.pending ? call.heard : "";
+  const active = lines.length > 0 || !!(call.phase && call.mini && pending);
   const fullScreen = !!call.phase && !call.mini;
   const file = useRef<HTMLInputElement>(null);
   const upload = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const extra = useRef<HTMLDivElement>(null);
-  const active = lines.length > 0;
 
   useEffect(() => () => upload.current?.abort(), []);
   useEffect(() => {
@@ -169,7 +170,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
         <RoundTable guest={guest} choose={view => { select(view); skip([]); }} busy={busy || voice.listening || !!call.phase}
           active={active} quiet={quiet}>
           {quiet ? <button className="secondary resume" onClick={() => setQuiet(false)}>继续对话 <Icon name="arrow"/></button> : <>
-            {active && <Thread lines={lines} busy={busy} pauseAudio={!!call.phase || shelf || voice.listening}/>}
+            {active && <Thread lines={lines} pending={pending} busy={busy} pauseAudio={!!call.phase || shelf || voice.listening}/>}
             <div className="compose column">
               {call.phase && call.mini && <MiniCall call={call}/>}
               {notice && <p className="hint" role="status">{notice}</p>}
@@ -259,7 +260,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
         fill(card.question, guest.id === "all" ? guest : guestById(card.philosopher));
       }}/>}
     </div>
-    {call.phase && !call.mini && <CallView guest={guest} call={call} error={error} keyboard={() => {
+    {call.phase && !call.mini && <CallView lines={lines} guest={guest} call={call} error={error} keyboard={() => {
       if (call.phase === "error") call.hangup();
       else call.minimize(true);
       requestAnimationFrame(() => input.current?.focus());

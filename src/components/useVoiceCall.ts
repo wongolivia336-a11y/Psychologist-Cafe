@@ -9,6 +9,7 @@ import { collectTurn } from "@/lib/voice/turn";
 type Phase = "connecting" | "loading" | "listening" | "thinking" | "speaking" | "error";
 type View = {
   phase: Phase;
+  from: number;
   meter?: AnalyserNode;
   playback?: AnalyserNode;
   voice: Voice;
@@ -24,9 +25,9 @@ type View = {
 };
 type Ask = (words: string, spoken: boolean, delta: (chunk: string) => void) => Promise<boolean | undefined>;
 
-function conversation(seat: GuestId, render: (view: View) => void, ask: Ask, stop: () => void) {
+function conversation(seat: GuestId, from: number, render: (view: View) => void, ask: Ask, stop: () => void) {
   let view: View = {
-    phase: "connecting", voice: preferredVoice(seat), muted: false,
+    phase: "connecting", from, voice: preferredVoice(seat), muted: false,
     pending: false, heard: "", reply: "", phrase: "", error: "", noAudio: false,
   };
   let ended = false;
@@ -148,7 +149,7 @@ function conversation(seat: GuestId, render: (view: View) => void, ask: Ask, sto
   };
 }
 
-export function useVoiceCall(seat: GuestId, ask: Ask, stop: () => void) {
+export function useVoiceCall(seat: GuestId, lineCount: number, ask: Ask, stop: () => void) {
   const [view, display] = useState<View>();
   const [mini, minimize] = useState(false);
   const session = useRef<ReturnType<typeof conversation> | null>(null);
@@ -170,7 +171,7 @@ export function useVoiceCall(seat: GuestId, ask: Ask, stop: () => void) {
   }, []);
   function start() {
     hangup();
-    const call = session.current = conversation(seat, display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
+    const call = session.current = conversation(seat, lineCount, display, (...args) => callbacks.current.ask(...args), () => callbacks.current.stop());
     void call.connect();
   }
   if (!view) return { start, phase: undefined, hangup } as const;

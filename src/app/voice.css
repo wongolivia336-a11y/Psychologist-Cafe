@@ -73,6 +73,7 @@
   content: ""; position: absolute; inset: 0 0 -11%;
   background: linear-gradient(#fff5e312, #fff5e370), url(/assets/cafe/terrace.webp) center 46% / cover;
 }
+.call-still { position: absolute; width: min(68vw, 44dvh); bottom: -1%; left: 50%; translate: -50%; }
 .call-print { position: absolute; height: min(98%, 102vw); bottom: -6%; left: 50%; translate: -50% 0; }
 [data-theme=dark] .call-garden { filter: brightness(.77); }
 .call-paper {
@@ -95,15 +96,19 @@
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 1.8dvh; text-align: center; width: min(85%, 820px); min-height: 0; padding-block: 2dvh;
 }
-.previous { font-size: 16px; opacity: .68; max-width: 92%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: none; }
-.subtitle {
-  min-height: 0; font: 600 clamp(24px, 3vw, 52px)/1.55 var(--song); letter-spacing: .04em;
-  text-wrap: balance; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain;
-  touch-action: pan-y; user-select: text; cursor: text; scrollbar-width: thin;
+.call-log {
+  flex: 1; width: min(89%, 760px); min-height: 0; overflow-y: auto; overflow-anchor: none;
+  cursor: auto; user-select: text; touch-action: pan-y; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent; margin-top: 1.2dvh;
 }
-.subtitle[data-long=true] { font-size: clamp(19px, 2vw, 32px); line-height: 1.75; }
-[data-phase=listening] .subtitle { animation: appear .35s ease both; }
-.call-paper .ink-tide { width: min(100%, 1140px); height: 23dvh; max-height: 35%; margin-top: -2dvh; pointer-events: none; }
+.call-turns {
+  min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 6px 5px 10px; gap: clamp(9px, 1.65dvh, 20px);
+}
+.call-line { flex: none; animation: appear .24s ease; }
+.call-line .bubble { font-size: clamp(17px, 1.55vw, 25px); line-height: 1.65; }
+.call-line mark { color: inherit; background: linear-gradient(transparent 74%, #f775a957 74%); }
+.call-paper .ink-tide { width: min(100%, 1140px); height: 14dvh; flex: none; pointer-events: none; }
 .call-actions {
   width: min(90%, 410px); display: flex; justify-content: space-evenly; align-items: center;
   gap: 2vw; margin: 3dvh auto max(5.5dvh, env(safe-area-inset-bottom));
@@ -142,8 +147,8 @@
   .call-print { max-height: 94%; }
   .call-top time { font-size: 12px; padding: 4px 9px; gap: 5px; }
   .call-top button { width: 41px; height: 41px; }
-  .call-paper .ink-tide { height: 21dvh; }
-  .subtitles { width: 88%; }
+  .call-paper .ink-tide { height: 11dvh; }
+  .call-line .bubble { font-size: 16px; }
   .voice-byline { font-size: 13px; gap: 10px; }
   .call-actions { margin-top: 3.5dvh; margin-bottom: max(6dvh, env(safe-area-inset-bottom)); }
 }
@@ -156,11 +161,11 @@
 @media (max-height: 560px) {
   .call-sheet { grid-template-rows: 29% 1fr; }
   .voice-byline { margin-top: -1dvh; }
-  .call-paper .ink-tide { height: 16dvh; }
+
   .call-actions button, .call-actions :is(.mic-switch,.interrupt,.reconnect) { width: 48px; height: 48px; }
-  .call-actions .interrupt span, .grip, .previous { display: none; }
+  .call-actions .interrupt span, .grip { display: none; }
   .call-actions { margin: 14px auto max(14px,env(safe-area-inset-bottom)); }
-  .subtitle { font-size: 20px; }
+
 }
 
 .voice-strip, .voice-strip button, .pick-voice { display: flex; align-items: center; justify-content: center; }
@@ -180,12 +185,17 @@
 .voice-list span { display: grid; place-items: center; margin-left: auto; border: 1px solid var(--hair); border-radius: 50%; width: 35px; height: 35px; }
 .voice-list [data-playing=true] { color: var(--paper); background: var(--pink); }
 @media (max-height: 720px) {
-  .call-paper .ink-tide { height: 15dvh; }
+  .call-paper .ink-tide { height: 8dvh; }
   .voice-strip { margin-block: 1px; }
   .voice-strip + .call-actions { margin-bottom: max(20px,env(safe-area-inset-bottom)); }
   .voice-list button { height: 46px; }
 }
 @media (max-height: 510px) {
-  .call-paper .ink-tide { height: 10dvh; }
+  .call-paper .ink-tide { height: 6dvh; }
+  .call-sheet { grid-template-rows: 22% 1fr; }
+  .call-line .bubble { font-size: 15px; }
+  .call-still { width: 28dvh; }
+  .call-turns { gap: 5px; }
+  .voice-strip + .call-actions { margin-bottom: max(9px,env(safe-area-inset-bottom)); }
   .voice-strip { font-size: 13px; }
 }

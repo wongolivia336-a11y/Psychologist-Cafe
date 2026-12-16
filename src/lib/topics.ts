@@ -20,6 +20,8 @@ const vocabulary: Record<string, string> = {
   discovery: "才明白 才发现 才知道 想明白 想清楚 理清 思路 想说 要说 想法 思绪",
   routine: "顺手 不知不觉 自动 不经意 不由自主 不假思索 下意识 无意识 肌肉记忆 本能 闭着眼 条件反射 没反应过来 自己就",
   motion: "伸手 手指 手上 手心 手腕 脚步 脚下 双脚 身体 掏出 摸到 按下 盲打 转弯 骑车 弹琴 弹那 握住 拐进 钥匙 门禁 工牌",
+  setting: "两杯 两只杯 两个杯 第二只杯 两份 两副 两双 一双筷 一副碗 两人份 两个人的份 留饭 留座 coffeefortwo breakfastfortwo",
+  changed: "搬走 搬出 分开 分手 离开 去世 不在了 一个人住 只有我 只剩我 独居 还是会 依然 仍然 又冲 又泡 又煮 又做 又摆 又拿 又倒 又多 照旧 习惯性 again",
   home: "回家 搬家 离家 老家 新家 故乡 住处 旧居 家乡 出租屋 租房 老房子 老街",
   navigation: "远近 远了 近了 更近 更远 绕路 车站 路口 回去 认路 迷路 方向 走错 地图 公里",
   tactile: "握手 握住 皮肤 掌心 触摸 触碰 碰到 摸到 相碰 抚摸 拥抱 牵手 温度 手背",
@@ -57,6 +59,7 @@ const scenes: Record<string, string[]> = {
   能指与停顿: ["voice", "unsaid"],
   说话与思想: ["writing", "discovery", "voice"],
   身体图式与习惯: ["routine", "motion"],
+  习惯身体与当下身体: ["setting", "changed", "routine"],
   生活空间: ["home", "navigation"],
   触摸与被触摸: ["tactile", "motion"],
   感官之间: ["color", "sound"],
@@ -71,9 +74,10 @@ const scenes: Record<string, string[]> = {
 };
 
 // Ambiguous cues need a second signal before they can introduce a concept.
-const weak = new Set(["work", "social", "alien", "reach", "acquired", "loss", "discovery", "voice",
+const weak = new Set(["setting", "changed", "work", "social", "alien", "reach", "acquired", "loss", "discovery", "voice",
   "duration", "sound", "ritual", "navigation", "color", "belief"]);
 export function sceneScore(section: string, found: Set<string>) {
+  if (section === "习惯身体与当下身体" && !found.has("setting")) return 0;
   const overlap = scenes[section]?.filter(t => found.has(t)) ?? [];
   if (!overlap.length || (overlap.length === 1 && weak.has(overlap[0]))) return 0;
   return overlap.length === 1 ? 4 : 8 * (overlap.length - 1);

@@ -41,9 +41,10 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
   </svg>;
 }
 
+// A pair of closing quotation marks cut into the café cup.
 export function Mark() {
-  return <svg width="50" height="27" viewBox="0 0 100 51" fill="currentColor" aria-hidden="true">
-    {Array.from({ length: 18 }, (_, i) => <path key={i} d="M50 50 45.96.4A50 50 0 0 1 54.04.4Z"
-      transform={`rotate(${i * 10 - 85} 50 50)`}/>)}
+  return <svg width="38" height="38" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+    <path fillRule="evenodd" d="M5 14h40v3h4a12 12 0 0 1 0 24h-6c-3 7-10 11-18 11h-2L10 58l2-12a20 20 0 0 1-7-15Zm40 9v8l-.3 4H49a6 6 0 0 0 0-12ZM23 24h-7v7h3l-2 5h4l2-5Zm11 0h-7v7h3l-2 5h4l2-5Z"/>
+    <circle cx="47" cy="10" r="5" fill="#f775a9"/>
   </svg>;
 }

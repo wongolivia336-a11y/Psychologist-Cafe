@@ -4,9 +4,9 @@
 
 ![在场的巴黎花园圆桌](docs/terrace.webp)
 
-[线上咖啡馆](https://psychologist-cafe.vercel.app/) · [项目架构](docs/ARCHITECTURE.md) · [评测方法](docs/VERIFICATION.md) · [设计与插画](docs/DESIGN_SYSTEM.md)
+[《两杯咖啡》英文配音演示 · 27 秒](docs/Deux-Cafes.mp4) · [线上咖啡馆](https://psychologist-cafe.vercel.app/) · [项目架构](docs/ARCHITECTURE.md) · [评测方法](docs/VERIFICATION.md) · [设计与插画](docs/DESIGN_SYSTEM.md)
 
-首次入席面对波伏瓦。拖动桌沿、横滑触控板、按左右方向键或点击席位都能换人。点姓名可直接切换到「全部视角」。点声纹键开始语音通话，停顿后自动发送。下拉可一边打字一边通话，点小声纹回到通话页。只想听写到草稿时，从加号菜单选择「听写」。随机问题来自知识库，可编辑、换题或撤回，按 Enter 或点箭头发送。知识库中有 29 条中文概念札记和 2,663 段可检索的德文原著。每条札记配一个问题、一段解释和两个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
+首次入席面对波伏瓦。拖动桌沿、横滑触控板、按左右方向键或点击席位都能换人。点姓名可直接切换到「全部视角」。点声纹键开始语音通话，停顿后自动发送。下拉可一边打字一边通话，点小声纹回到通话页。只想听写到草稿时，从加号菜单选择「听写」。随机问题来自知识库，可编辑、换题或撤回，按 Enter 或点箭头发送。知识库中有 30 条中文概念札记和 2,663 段可检索的德文原著。每条札记配一个问题、一段解释和两个例子。正文下方的书本按钮展示来源，书签保存手记，小票可以生成图片。
 
 | 视角 | 谈话的线索 | 资料 |
 | --- | --- | --- |
@@ -32,6 +32,8 @@ npm run dev
 打开 [localhost:3000](http://localhost:3000)。仓库已包含语料。没有密钥时，服务器检索已有札记和原文，标注「本地知识库」。连续输入两次「举个例子」可以读到不同场景。首次运行 `npm run encoder` 会下载并校验约 24 MB 的 [BGE 中文编码器](https://huggingface.co/Xenova/bge-small-zh-v1.5)。离线开发可以用 `npm run index`，没有模型文件时保留主题与词项检索。
 
 ### 本机语音通话
+
+《两杯咖啡》使用项目原画、界面元素和预先编排的双语字幕。英文对白由 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_0.html) 的 Michael 和 Heart 配音。网页通话默认使用普通话。
 
 装好 [uv](https://docs.astral.sh/uv/) 后，用 `npm run cafe` 一起启动网页和本机中文语音，打开 [127.0.0.1:3237](http://127.0.0.1:3237/)。首次启动会下载并校验 [VITS](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 和 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 模型，缓存在 `data/tts`。想单独启动合成服务时运行 `npm run voice`，并给 Next.js 设置 `CAFE_TTS_PORT=18338`。
 
