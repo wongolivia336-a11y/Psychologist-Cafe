@@ -91,6 +91,19 @@ it("never sends a key when the deployment identity is missing", async () => {
   expect(remote).not.toHaveBeenCalled();
 });
 
+it("describes deployment errors without logging the gateway payload", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    remote.mockResolvedValueOnce(Response.json({ error: {
+      message: "Please add a payment method. Secret text from the request.",
+    } }, {status:403}));
+    expect((await turn("zizek")).done.mode).toBe("fallback");
+    expect(warn.mock.calls).toEqual([["[chat] provider unavailable", "gateway", "HTTP 403 payment method required"]]);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it("serves the library after the burst limit", async () => {
   vi.stubEnv("CAFE_RL_CHAT", "1");
   remote.mockResolvedValueOnce(completion());

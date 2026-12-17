@@ -44,8 +44,28 @@ async function openStream(engine: Engine, messages: { role: string; content: str
   }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
 }
 
+// The gateway may echo prompts or credentials in error details. Only log
+// a local category, never a raw response, prompt, header or user identifier.
+async function failure(response: Response) {
+  const status = "HTTP " + response.status;
+  const body = await response.text().catch(() => "");
+  const reasons: [RegExp, string][] = [
+    [/payment method|credit card|add a card|billing information/i, "payment method required"],
+    [/verif(y|ication)|phone number/i, "verification required"],
+    [/restricted.?model|free (tier|credits)|not available.*free/i, "free tier restriction"],
+    [/zero.?data|zdr/i, "retention policy"],
+    [/insufficient|balance|quota|budget|out of credits/i, "credits or budget"],
+    [/oidc|token|credential|authenticat|invalid.key/i, "deployment authentication"],
+    [/not enabled|enable.*gateway|opt.in|onboard|activation/i, "gateway activation"],
+    [/forbidden|permission|access denied|blocked/i, "access denied"],
+    [/parameter|reasoning|invalid.request/i, "unsupported request"],
+  ];
+  const reason = reasons.find(([test]) => test.test(body))?.[1] ?? "unclassified";
+  return new CompletionUnavailable(status + " " + reason);
+}
+
 async function* completion(response: Response, signal: AbortSignal) {
-  if (!response.ok || !response.body) throw new CompletionUnavailable("HTTP " + response.status);
+  if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
