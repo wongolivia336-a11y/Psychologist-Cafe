@@ -4,6 +4,13 @@ import { guests, type GuestId } from "../guests";
 export const changesTopic = (text: string) =>
   /change (?:the )?subject|new topic|start (?:over|fresh)|forget (?:that|our|the)|don[’']t (?:mention|use)|换个话题|不聊这个|说点别的|不提之前|别提|不要回忆|我们重新开始/i.test(text);
 
+// Only deictic questions should borrow an earlier scene for retrieval.
+export function asksForConcept(text: string) {
+  const q = text.trim().replace(/[.!?。！？]+$/, "").replace(/’/g, "'");
+  return /^(?:那|所以)?(?:这|那|这种情况|这件事|这个现象|刚才那件事)(?:个|里|里面)?(?:在哲学上|在哲学里|用哲学的话)?(?:叫什么(?:名字)?|怎么称呼|(?:对应|涉及|属于|有)(?:哪个|什么|哪些)(?:哲学)?概念|能用一个概念解释吗)[呢吗]?$/u.test(q)
+    || /^(?:what(?:'s| is) the (?:philosophical )?(?:term|concept|idea|name) (?:for|behind) (?:that|this)|is there a (?:philosophical )?(?:name|term) for (?:that|this)|what do you call (?:that|this)(?: in philosophy)?)$/i.test(q);
+}
+
 const names = guests.flatMap(g => [g.short, g.latin, g.latin.split(" ").at(-1)!, g.id])
   .map(name => name.toLowerCase()).sort((a, b) => b.length - a.length);
 

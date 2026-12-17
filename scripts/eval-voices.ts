@@ -55,6 +55,16 @@ await turn(relay, "merleau-ponty", "What would Merleau-Ponty say?", "en",
 await turn(relay, "merleau-ponty", "Which book is that from?", "en",
   (t, _, m) => m === "local" && t.includes("Phenomenology of Perception"));
 
+log.push("## 从一个习惯问到概念和作品");
+const habit: Table = [];
+await turn(habit, "merleau-ponty", "我把咖啡杯挪到了右边，早上却还是下意识伸手去左边拿。", "zh",
+  (t, _, m) => m === "live" && /杯|伸手|左边/.test(t));
+await turn(habit, "merleau-ponty", "这在哲学里叫什么？", "zh",
+  (t, s, m) => m === "live" && /身体图式|习惯/.test(t) && /杯|手|左边/.test(t)
+    && s.some(r => r.section === "身体图式与习惯"));
+await turn(habit, "merleau-ponty", "哪本书？", "zh",
+  (t, _, m) => m === "local" && t.includes("知觉现象学") && t.includes("第三章"));
+
 log.push("## 一次比较，两个出处");
 const debate: Table = [];
 await turn(debate, "lacan", "拉康的镜像阶段和波伏瓦的作为他者有什么区别？", "zh",

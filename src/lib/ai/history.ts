@@ -32,9 +32,9 @@ export function verifiedReadings(guest: Guest, message?: ChatMessage): Evidence 
 export function history(guest: Guest, input: TurnInput) {
   // A correction invalidates the model's assumptions. Keep the speaker's
   // account, not generated interpretations that the next turn may echo.
-  const { revision } = turnStyle(guest, input);
+  const { correction } = turnStyle(guest, input);
   const turns = recentTurns(activeMessages(input.messages), message =>
-    !revision && verifiedReadings(guest, message)?.lookupOnly === false);
+    !correction && verifiedReadings(guest, message)?.lookupOnly === false);
   return [
     ...turns,
     { role: "user" as const, content: currentMessage(input) },

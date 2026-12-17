@@ -44,7 +44,8 @@ export async function composeLocal(
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
   signal: AbortSignal, onText: (text: string) => void,
 ) {
-  const example = isFollowUp(input.messages.at(-1)!.content) ? exampleNumber(input) : 0;
+  const { speaker, compare, elaborate, revision, task, naming, source, move, correction, concept } = turnStyle(persona, input);
+  const example = move === "teach" && isFollowUp(input.messages.at(-1)!.content) ? exampleNumber(input) : 0;
   const card = sources[0]?.meta.license === "original-summary" ? sources[0] : undefined;
   const [idea, ...scenes] = card?.text.split(/\n\s*\n/) ?? [];
   const scene = example && scenes[example - 1];
@@ -55,8 +56,14 @@ export async function composeLocal(
       : meta.license === "reading-guide" ? (en ? "Guide" : "导读") : (en ? "Text" : "原著");
     return "[" + (i + 1) + "] " + type + " · " + meta.author + " · " + meta.title + " · " + section + " — " + text.split("\n")[0].slice(0, 420);
   }).join("\n");
+  const reconsider = !soft && !source && correction && move === "object";
+  // The small model otherwise treats its first interpretation as an established
+  // fact. Start from the correction and let the guest pose a better question.
   const system = [
-    dialogueFrame(persona, input, reference, soft),
+    reconsider ? (en
+      ? "Edit a philosophical conversation. Write to the speaker as you. Treat their correction as true. Leave other people's motives open. Only use readings as background. Never invent or attribute quotations."
+      : "你是一名哲学编辑。用第二人称回应朋友。接受朋友的澄清。自然、精确，别猜测任何人的动机。材料仅作背景，不编造引文。")
+      : dialogueFrame(persona, input, reference, soft),
     reference.length && (en
       ? "Mark the end of each borrowed idea with its exact source number, e.g. [1]. Leave your own observations unmarked."
       : "借用资料的观点时在句末标注对应的序号，例如 [1]。自己的观察不用标注。"),
@@ -74,21 +81,38 @@ export async function composeLocal(
   // language chosen for this turn, without translating the user's stored words.
   const last = turns.at(-1)!;
   if (!scene) {
-    const { speaker, compare, elaborate, revision, task, naming, source } = turnStyle(persona, input);
     const deep = !input.voice && (compare || elaborate);
     const length = task && !input.voice ? (en ? "Reply" : "") :
       deep ? (en ? "Two short paragraphs" : "用两小段展开") : (en ? "Two sentences" : "用两句话");
     const evidenceRule = reference.length
       ? (en ? "Mark borrowed ideas with [1], [2] etc. only as applicable." : "用到资料才在相应句末标序号。")
       : (en ? "Give your own answer without citations." : "直接说你的想法，省去引文。");
-    const focus = deep || soft || source || task ? "" : conversationalMove(speaker, en);
+    const focus = soft || source || !move ? "" : conversationalMove(speaker, en, move);
     const direction = revision ? (en
       ? "Address the person as you. Use 'your' for their relationships. Answer with the corrected fact alone, in one sentence. No additional possibilities, dates or speculation."
       : "用第二人称说出对方纠正的事实，据此更新看法，别猜测原因。") : naming
         ? (en ? "Start with the name you choose." : "先给出你起的名字。") : focus;
-    last.content += en
-      ? "\n[" + direction + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
-      : "\n[" + direction + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
+    let grounding = "";
+    if (concept) {
+      grounding = en ? "Give one term and explain it in the earlier scene." : "只点出一个概念，回到刚才的细节讲明白。";
+      if (card) grounding += en ? " Consider “" + card.section + "” if it fits." : "若贴切可用「" + card.section + "」。";
+    } else if (move === "observe") {
+      grounding = en ? "Under 35 words. Use one concrete detail. Leave motives open." : "从细节起笔。不知道的事就留白，别替人下结论。";
+    }
+    if (reconsider) {
+      const prior = turns.slice(0, -1).map(t => t.content).join("\n");
+      const ask = conversationalMove(speaker, en, "reframe");
+      last.content = [
+        prior && (en ? "Earlier context only: " : "背景：") + prior,
+        (en ? "The speaker's correction: " : "朋友刚刚澄清的事实：") + last.content,
+        en ? "In one short sentence say what changed. " + direction + " Then ask one precise follow-up. " + ask + " Use at most 35 words of English."
+          : "先用一句短话说这条事实改变了什么。再给朋友一个更准确的问题。" + ask + "只写这两句，50字以内。",
+        evidenceRule,
+      ].filter(Boolean).join("\n");
+      turns.splice(0, turns.length - 1);
+    } else last.content += en
+      ? "\n[" + direction + " " + grounding + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
+      : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
   }
   const response = await fetch(`http://127.0.0.1:${llamaPort()}/v1/chat/completions`, {
     method: "POST", redirect: "error", cache: "no-store", headers: { "content-type": "application/json" },

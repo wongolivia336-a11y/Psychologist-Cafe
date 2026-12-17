@@ -13,6 +13,7 @@
     "eval:compare": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/compare.ts",
     "eval:salon": "tsx scripts/eval-salon.ts",
     "eval:voices": "tsx scripts/eval-voices.ts",
+    "eval:blind": "tsx scripts/eval-blind.ts",
     "eval:dialogue": "tsx scripts/dialogue.ts",
     "start": "cross-env NODE_USE_ENV_PROXY=1 next start",
     "index": "cross-env NODE_USE_ENV_PROXY=1 tsx scripts/build-index.ts",
