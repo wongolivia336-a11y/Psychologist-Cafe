@@ -1,0 +1,71 @@
+{
+  "question": "Lunch break. I'm free to relax. Why is my hand on my phone?",
+  "replies": [
+    {
+      "id": "merleau-ponty",
+      "answer": "Your hand moves toward the phone—warm, smooth, familiar—before you even think. It’s not a choice; it’s the way your body knows where to go when it wants stillness.",
+      "sources": [],
+      "mode": "live"
+    },
+    {
+      "id": "beauvoir",
+      "answer": "Your hand is on your phone because you’re not free to stop—your time is spent checking for replies, and someone else’s schedule depends on your availability.",
+      "sources": [
+        {
+          "id": "beauvoir-card-0",
+          "section": "Situated freedom",
+          "title": "Reading notes",
+          "author": "Simone de Beauvoir",
+          "license": "original-summary",
+          "lang": "en",
+          "sourcePage": "https://plato.stanford.edu/entries/beauvoir/",
+          "excerpt": "A possibility takes shape in a situation. Time, money and other people’s projects affect which doors you can actually walk through. A choice also changes the situation someone else will face.\n\nA night course is open to everyone. For the person putting a child to bed, the decisive question is who else can do Thursday evenings.\n\nTwo workers are offered a transfer. Only one has a lease they can leave without losing three months’ pay.",
+          "used": true
+        },
+        {
+          "id": "beauvoir-work-ethics-处境中的自由",
+          "section": "II · Personal Freedom and Others",
+          "title": "The Ethics of Ambiguity",
+          "author": "Simone de Beauvoir",
+          "license": "reading-guide",
+          "year": 1947,
+          "lang": "en",
+          "sourcePage": "https://www.marxists.org/reference/subject/ethics/de-beauvoir/ambiguity/ch02.htm",
+          "excerpt": "Compare the adventurer and the passionate person. Resolute action can still turn another person into a means. Whose next move remains possible?",
+          "used": false
+        }
+      ],
+      "mode": "live"
+    },
+    {
+      "id": "zizek",
+      "answer": "You’re free to relax—so why is your hand on your phone checking if you’re enjoying yourself enough?",
+      "sources": [
+        {
+          "id": "zizek-card-0",
+          "section": "The injunction to enjoy",
+          "title": "Reading notes",
+          "author": "Slavoj Žižek",
+          "license": "original-summary",
+          "lang": "en",
+          "excerpt": "A command to enjoy yourself makes even pleasure a performance to be assessed. You can finish a holiday feeling guilty about the fun you failed to have.\n\nA company makes a team celebration compulsory. The group photograph becomes proof that everyone relaxed.\n\nA sleep tracker turns a long night in bed into a disappointing score.",
+          "used": true
+        },
+        {
+          "id": "zizek-work-may-享受的命令",
+          "section": "Permission and the injunction",
+          "title": "You May!",
+          "author": "Slavoj Žižek",
+          "license": "reading-guide",
+          "year": 1999,
+          "quote": "the obscene father who enjoins it",
+          "lang": "en",
+          "sourcePage": "https://www.lacan.com/zizek-youmay.htm",
+          "excerpt": "Compare an authority that forbids enjoyment with one that assesses whether you enjoyed yourself enough.",
+          "used": false
+        }
+      ],
+      "mode": "live"
+    }
+  ]
+}
