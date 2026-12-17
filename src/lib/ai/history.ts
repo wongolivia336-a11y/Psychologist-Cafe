@@ -1,22 +1,40 @@
 import { createHmac } from "node:crypto";
 import type { Guest } from "../guests";
-import type { TurnInput } from "./contract";
+import type { ChatMessage, TurnInput } from "./contract";
 import { recentTurns } from "../chat-context";
-import { currentMessage } from "../prompt";
+import { currentMessage, turnStyle } from "../prompt";
 import { receiptKey } from "./provider";
 import { activeMessages } from "./context";
 
-// Authenticate past replies without a chat database. Scope receipts to a single persona.
-export function signReply(guest: Guest, text: string) {
+// A receipt contains only signed catalogue IDs. An empty list means no citation.
+function mac(guest: Guest, text: string, payload: string) {
   const secret = receiptKey();
   if (!secret) return;
-  const key = createHmac("sha256", secret).update("cafe:reply-receipt:v1").digest();
-  return createHmac("sha256", key).update(`${guest.id}:${text.trim()}`).digest("base64url");
+  const key = createHmac("sha256", secret).update("cafe:reply-receipt:v2").digest();
+  return createHmac("sha256", key).update(JSON.stringify([guest.id, text.trim(), payload])).digest("base64url");
+}
+
+type Evidence = { cited: string[]; related: string[]; lookupOnly: boolean };
+
+export function signReply(guest: Guest, text: string, cited: string[] = [], related: string[] = [], lookupOnly = false) {
+  const payload = Buffer.from(JSON.stringify({ cited, related, lookupOnly })).toString("base64url");
+  const signature = mac(guest, text, payload);
+  return signature && payload + "." + signature;
+}
+
+export function verifiedReadings(guest: Guest, message?: ChatMessage): Evidence | undefined {
+  if (message?.role !== "assistant" || !message.receipt) return;
+  const [payload, signature, ...extra] = message.receipt.split(".");
+  if (!signature || extra.length || signature !== mac(guest, message.content, payload)) return;
+  return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
 }
 
 export function history(guest: Guest, input: TurnInput) {
-  const turns = recentTurns(activeMessages(input.messages), ({ receipt, content }) =>
-    Boolean(receipt && signReply(guest, content) === receipt));
+  // A correction invalidates the model's assumptions. Keep the speaker's
+  // account, not generated interpretations that the next turn may echo.
+  const { revision } = turnStyle(guest, input);
+  const turns = recentTurns(activeMessages(input.messages), message =>
+    !revision && verifiedReadings(guest, message)?.lookupOnly === false);
   return [
     ...turns,
     { role: "user" as const, content: currentMessage(input) },

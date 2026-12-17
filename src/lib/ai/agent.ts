@@ -2,13 +2,14 @@ import { APIError } from "@anthropic-ai/sdk";
 import { crisisMessage, detectCrisis, findBanned, StreamingFilter } from "../safety";
 import type { Persona } from "../personas";
 import type { StreamEvent, TurnInput } from "./contract";
-import { signReply } from "./history";
+import { previousEvidence, replyReceipt, sourceAnswer } from "./provenance";
 import { localReply } from "./local";
 import { compose } from "./model";
 import { composeLocal, LlamaUnavailable } from "./llama";
 import { provider } from "./provider";
-import { asksForSource, memoryLookup } from "./context";
-import { selectReadings, readings } from "./reading";
+import { asksForSource, memoryLookup, refersToPreviousSource } from "./context";
+import { selectReadings, readings, type Ranking } from "./reading";
+import type { Retrieved } from "../rag/types";
 
 type Emit = (event: StreamEvent) => void;
 
@@ -43,19 +44,34 @@ export async function runTurn(
     emit({ event: "done", data: { mode: "memory" } });
     return;
   }
-  const { sources, ranking, encoded } = await selectReadings(persona, input, signal, localOnly);
-  signal.throwIfAborted();
   const question = input.messages.at(-1)!.content.trim();
-  if (!soft && asksForSource(question)) {
-    const i = sources.findIndex(s => s.meta.license === "reading-guide" || s.meta.license === "public-domain");
-    const hit = sources[i];
-    const en = input.language === "en";
-    const text = hit ? (en ? "Related reading · " : "相关篇章 · ") + [hit.meta.author, hit.meta.title, hit.section].join(" · ") +
-      (hit.meta.license === "reading-guide" ? "\n\n" + hit.text : "")
-      : en ? "I don’t have a verified passage for that point." : "这句话我还没有能核对的原著位置。";
+  const lookup = !soft && asksForSource(question);
+  const engine = localOnly ? undefined : provider();
+  let sources: Retrieved[] = [];
+  let cited: string[] = [];
+  let ranking: Ranking = "local";
+  let encoded = false;
+  try {
+    const previous = (lookup || refersToPreviousSource(question)) && await previousEvidence(persona, input);
+    if (previous) ({ sources, cited } = previous);
+    else if (!lookup || input.messages.length > 1) {
+      ({ sources, ranking, encoded } = await selectReadings(persona, input, signal, localOnly));
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!engine && !lookup) throw error;
+    // An unavailable index must not take the live conversation down with it.
+    console.warn("[chat] reading unavailable", error instanceof Error ? error.name : "unknown");
+    ranking = "unavailable";
+  }
+  signal.throwIfAborted();
+  if (lookup) {
+    const { text, items, refs } = sourceAnswer(sources, cited, input.language === "en");
     emit({ event: "text", data: { text } });
-    if (sources.length) emit({ event: "sources", data: readings(sources, hit ? [String(i + 1)] : []) });
-    emit({ event: "done", data: { mode: "local", ranking, encoded } });
+    if (items.length) emit({ event: "sources", data: readings(items, refs) });
+    const originalRefs = sources.flatMap((s, i) => cited.includes(s.id) ? [String(i + 1)] : []);
+    const receipt = replyReceipt(persona, text, sources, originalRefs, true);
+    emit({ event: "done", data: { mode: "local", receipt } });
     return;
   }
   let filter = new StreamingFilter();
@@ -68,7 +84,6 @@ export async function runTurn(
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  const engine = localOnly ? undefined : provider();
   if (engine) {
     try {
       const generate = engine === "llama.cpp" ? composeLocal : compose;
@@ -94,5 +109,6 @@ export async function runTurn(
   if (!sent.trim()) publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
   emit({ event: "done", data: { mode, ranking, encoded, provider: mode === "live" ? engine : undefined,
-    receipt: mode === "live" ? signReply(persona, sent) : undefined } });
+    receipt: mode === "live" || refs.length
+      ? replyReceipt(persona, sent, filter.violations.length ? [] : sources, refs, mode !== "live") : undefined } });
 }

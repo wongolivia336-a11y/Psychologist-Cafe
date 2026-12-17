@@ -12,15 +12,18 @@ import type { Chunk, Retrieved } from "../rag/types";
 import type { Persona } from "../personas";
 import type { TurnInput, Source } from "./contract";
 
+import { asksPerspective } from "./perspective";
 import { activeMessages, asksForSource, isFollowUp } from "./context";
 
 export function retrievalQuery(input: TurnInput) {
   const user = activeMessages(input.messages).filter(m => m.role === "user");
   const current = user.at(-1)!.content;
-  const previous = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content))?.content : "";
+  const prior = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content)) : undefined;
+  const follow = asksPerspective(current) && mentionedAuthors(current).length;
+  const topic = prior ? [prior.content.slice(-420), follow && current.slice(-420)].filter(Boolean).join(" ") : current.slice(-420);
   // Objects should inform a reference to them, never steer the next independent subject.
   const situated = /桌上|这个|这张|这件|物件|颜色|照片|this (?:object|photo)|on the table|colou?r/i.test(current);
-  return [previous?.slice(-420) || current.slice(-420), situated && input.memory?.object, situated && input.dish?.colors.join(" ")]
+  return [topic, situated && input.memory?.object, situated && input.dish?.colors.join(" ")]
     .filter(Boolean).join(" ");
 }
 
@@ -87,7 +90,10 @@ function localize(hit: Retrieved, en: boolean): Retrieved {
 
 export async function prepareReadings(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
   const query = retrievalQuery(input);
-  const authors = persona.id === "all" ? mentionedAuthors(query) : [];
+  const current = input.messages.at(-1)!.content;
+  const named = mentionedAuthors(current);
+  const authors = named.length > 1 || (named.length && asksPerspective(current))
+    ? named : persona.id === "all" ? mentionedAuthors(query) : [];
   const scope: string[] = authors.length ? authors : persona.corpus;
   const en = input.language === "en";
   const requested = workSearch(query, en, scope);
@@ -137,18 +143,22 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
   const direct = requested.find(hit => hit.score >= 8);
   const linked = top && guide(top.section, en);
   const work = linked && (!direct || linked.meta.sourceId === direct.meta.sourceId) ? linked : direct;
-  const current = input.messages.at(-1)!.content;
   const asksWork = asksForSource(current) || /出处|哪[本篇]|哪一[章节篇本]|原著|原文|书里|哪里写|which (?:work|book|chapter)|source|passage|original text/i.test(current);
   const preferWork = work && (asksWork || (direct && (top?.score ?? 0) < 100));
   const order = preferWork ? [work, ...selections] : [...selections.slice(0, 2), work, ...selections.slice(2)];
-  const local = distinctSections(order.filter((s): s is Retrieved => !!s)).slice(0, 3).map(hit => localize(hit, en));
+  const pair = comparing && top && second && top.philosopher !== second.philosopher;
+  // Follow each author's concept to its own reading location, before localisation.
+  const works = pair ? [top, second].map(card => card.philosopher === "husserl"
+    ? (scholarly ? originals[0] : undefined) : guide(card.section, en)) : [];
+  const ranked = pair ? (asksWork ? [...works, top, second] : [top, second, ...works]) : order;
+  const local = distinctSections(ranked.filter((s): s is Retrieved => !!s)).slice(0, pair ? 4 : 3).map(hit => localize(hit, en));
 
   // Share this same shortlist between the experiment and production. On an unfamiliar
   // paraphrase the small catalogue fits in one request, so Jev can recover an unseen tag.
   const candidates = distinctSections([
     ...local, ...(scholarly ? originals.slice(0, 7) : []), ...scored.slice(0, top || scholarly ? 5 : 24).map(hit => localize(hit, en)),
   ]);
-  return { query, local, candidates, pinned: !!preferWork || (top?.score ?? 0) >= 100, encoded: !!similarities };
+  return { query, local, candidates, pair: !!pair, pinned: !!preferWork || (top?.score ?? 0) >= 100, encoded: !!similarities };
 }
 
 export type ReadingPlan = Awaited<ReturnType<typeof prepareReadings>>;
@@ -158,7 +168,7 @@ export async function withJev(plan: ReadingPlan, signal: AbortSignal, timeout?: 
   const { ranked, ...metrics } = await rerank(plan.query, plan.candidates, signal, timeout);
   const relevant = ranked.filter(entry => entry.probability >= 0.5).map(entry => entry.hit);
   // Preserve an explicitly selected article, even if the model favours another.
-  const sources = distinctSections(plan.pinned ? [plan.local[0], ...relevant] : relevant).slice(0, 3);
+  const sources = distinctSections(plan.pinned ? [plan.local[0], ...relevant] : relevant).slice(0, plan.pair ? 4 : 3);
   return { ...metrics, sources };
 }
 
@@ -168,7 +178,7 @@ export function useJev() {
 
 export async function selectReadings(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
   const plan = await prepareReadings(persona, input, signal, lexicalOnly);
-  if (!lexicalOnly && useJev() && plan.candidates.length) {
+  if (!plan.pair && !lexicalOnly && useJev() && plan.candidates.length) {
     if (jevConfig()) {
       try {
         const { sources } = await withJev(plan, signal);
@@ -185,6 +195,24 @@ export async function selectReadings(persona: Persona, input: TurnInput, signal:
 
 export async function readForTurn(persona: Persona, input: TurnInput, signal: AbortSignal, lexicalOnly = false) {
   return (await selectReadings(persona, input, signal, lexicalOnly)).sources;
+}
+
+// Resolve only authenticated IDs from this server's catalogue. The user-facing
+// language may have changed between the original turn and a source request.
+export async function resolveReadings(ids: string[], en: boolean) {
+  if (!ids.length) return [];
+  const { chunks } = await loadIndex();
+  const guides = workTopics.map(topic => guide(topic, en)!);
+  const resolved: Retrieved[] = [];
+  for (const id of ids) {
+    const work = guides.find(g => g.id === id);
+    if (work) { resolved.push(work); continue; }
+    const chunk = chunks.find(c => c.id === id);
+    if (!chunk || chunk.meta.license === "licensed-private") continue;
+    const { tf: _tf, vec: _vec, len: _len, ...rest } = chunk;
+    resolved.push(localize({ ...rest, score: 1, via: [] }, en));
+  }
+  return resolved;
 }
 
 export function readings(chunks: Chunk[], refs: string[]): Source[] {

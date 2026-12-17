@@ -8,7 +8,7 @@ export function llamaPort() {
 
 const localSecret = randomBytes(32).toString("hex");
 export function receiptKey() {
-  return llamaPort() ? localSecret : process.env.ANTHROPIC_API_KEY?.trim();
+  return llamaPort() ? localSecret : process.env.ANTHROPIC_API_KEY?.trim() || localSecret;
 }
 
 export function provider() {
