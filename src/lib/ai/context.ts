@@ -1,3 +1,4 @@
+import { asksPerspective, changesTopic } from "./perspective";
 import { mentionedAuthors } from "../library";
 import { recallNotes } from "../notes";
 import type { GuestId } from "../guests";
@@ -5,15 +6,25 @@ import type { ChatMessage, TurnInput } from "./contract";
 
 export function asksForSource(text: string) {
   const q = text.trim().replace(/’/g, "'").replace(/[?？。.!！]+$/, "");
+  if (/解释|为什么|你怎么看|举例|展开|分析|explain|why|apply|how does/i.test(q)) return false;
+  if (/^(?:你说的|你刚才|刚刚|是你).{0,14}(?:原话|原文|哪本|出处|来源|引用)/.test(q)) return true;
+  if (/^(?:这|那|刚才|上面|它们|两人|二者|分别|各自|这两|这几).{0,18}(?:哪[本篇部]|出处|出自|来源|原话|原文|哪一章)|^(?:原话吗|是原话吗|是出自哪|出自哪)/.test(q)) return true;
+  if (/^(?:which (?:books|works|texts) (?:are|were) (?:those|these|they) from|where (?:are|did) (?:those|these|they) (?:from|come from)|sources|is that (?:a |an )?(?:direct |exact )?quote)$/i.test(q)) return true;
   if (/^(?:那|能说说|能告诉我|请问)?(?:出处|原文|在哪本书|哪本书|他在哪|她在哪|哪一章|这(?:句|个|段|出自)|从哪里|有出处|原著里|有来源)/.test(q)) {
     return /出处|原著|原文|哪本|哪一章|哪里写|出自|来源/.test(q);
   }
   return /^(?:(?:could you|can you|please) )?(?:which (?:book|chapter|work|essay)(?: (?:is that|is this|was that|was this)(?: from| in)?)?|(?:what(?:'s| is) (?:the|your) )?source(?: for (?:that|this))?|show (?:me )?(?:the )?(?:source|passage)|where (?:is (?:this|that) from|did (?:you|he|she) (?:read|say|write|find) (?:that|this)|does (?:that|this|it) come from|can i (?:read|find) (?:that|this|it)))(?: please)?$/i.test(q);
 }
 
+// A request for interpretation with a source still needs a conversational turn.
+export function refersToPreviousSource(text: string) {
+  return /(?:刚才|上面|你说的|这句|这个观点|这个说法|这两种|that (?:point|idea|claim|quote)|what you (?:said|meant)|where (?:is|did) that)/i.test(text)
+    && /出处|原话|原著|原文|哪本书|引用|来源|source|quote|cite|passage|from\b/i.test(text);
+}
+
 export function isFollowUp(text: string) {
   const prompt = text.toLowerCase().trim().replace(/[.?!。！？]+$/, "");
-  if (asksForSource(text)) return true;
+  if (asksForSource(text) || asksPerspective(text)) return true;
   if (/^[a-z]/.test(prompt)) return /^(?:(?:could you|can you|please) )?(?:another(?: one)?|give (?:me |us )?(?:an?|another|one more) example|(?:one more|another|an) example|why|how so|go on|tell me more|say more|explain(?: that)?|what do you mean|in (?:plain|simple) (?:english|words))(?:$|\s+(?:for that|is that|that|this|you|can|in|please|from|he|she|it|i|about that)\b)/i.test(prompt);
   if (mentionedAuthors(text).length || /关于|比方说|换个话题|我想聊/.test(text)) return false;
   if (/^(?:说得有点抽象|还是没懂|太抽象了?|再举|换个例子|换种说法|还有别的例子|再说具体点|换个场景)/.test(text)) return true;
@@ -59,8 +70,8 @@ export function activeMessages(messages: ChatMessage[]) {
   for (let i = 0; i < messages.length; i++) {
     const { role, content } = messages[i];
     if (role !== "user") continue;
-    if (/change (?:the )?subject|new topic|start (?:over|fresh)|forget (?:that|our|the)|don[’\x27]t (?:mention|use)|换个话题|不聊这个|说点别的|不提之前|别提|不要回忆|我们重新开始/i.test(content)) start = i;
-    if (mentionedAuthors(content).length && !/我刚|刚才|之前|结合|如果是|怎么看这|上面|这件事|这个问题|这句话|我的情况|按他|换成/.test(content)) {
+    if (changesTopic(content)) start = i;
+    if (mentionedAuthors(content).length && !asksPerspective(content) && !/我刚|刚才|之前|结合|如果是|怎么看这|上面|这件事|这个问题|这句话|我的情况|按他|换成/.test(content)) {
       start = i;
     }
   }

@@ -2,6 +2,7 @@ import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest, type GuestId } from "@/lib/guests";
 import type { ChatMessage, Source, StreamEvent, TurnInput } from "@/lib/ai/contract";
+import { tableHistory } from "@/lib/ai/perspective";
 import { ask } from "@/lib/ai/client";
 
 type Mode = Extract<StreamEvent, { event: "done" }>["data"]["mode"];
@@ -66,10 +67,7 @@ export function useConversation(initialView: Guest) {
     controller.current = request;
     spoken.current = !!call?.spoken;
     const user: Line = { role: "user", content: text.trim(), view: guest.id, language: lang };
-    let start = lines.length;
-    while (start > 0 && lines[start - 1].view === guest.id && lines[start - 1].mode !== "crisis") start--;
-    const prior = lines.slice(start)
-      .map(({ role, content, receipt }) => ({ role, content, receipt }));
+    const prior = tableHistory(lines, guest.id, user.content);
     let answer: Line = { role: "assistant", content: "", view: guest.id, language: lang };
     setBusy(true);
     setError("");

@@ -1,6 +1,8 @@
 import { prompts } from "./locale";
 import { englishFrame, lens } from "./ai/style";
-import { opening } from "./guests";
+import { opening, guestById, type Guest } from "./guests";
+import { mentionedAuthors } from "./library";
+import { asksPerspective } from "./ai/perspective";
 import type { Persona } from "./personas";
 import { SHARED_FRAME } from "./personas";
 import type { Retrieved } from "./rag/types";
@@ -23,27 +25,61 @@ export function openingContext(persona: Persona, input: TurnInput) {
   return `桌上的开场问题是「${opening[persona.id].join("")}」。对方可能在回答它，也可以自由换题。只回应对方发来的文字，切勿假装亲眼看到对方描述的事物。`;
 }
 
-const voiceFocus: Record<Persona["id"], string> = {
-  all: "听清对方真正想聊的事。",
-  beauvoir: "留意具体处境和选择。",
-  husserl: "留心眼前经验，暂缓判断。",
-  lacan: "留心话里的重复和转折。",
-  zizek: "从日常生活的小矛盾里发现幽默。",
-  "merleau-ponty": "从动作、触觉和习惯去理解感受。",
-};
+export function turnStyle(persona: Guest, input: TurnInput) {
+  const question = input.messages.at(-1)!.content;
+  const names = mentionedAuthors(question);
+  const speaker = asksPerspective(question) && names.length === 1 ? guestById(names[0])! : persona;
+  const compare = names.length > 1 || /比较|区别|异同|对比|compare|difference|contrast|versus/i.test(question);
+  const elaborate = /详细|展开|深入|论证|具体分析|explain in depth|in detail|elaborate|walk me through/i.test(question);
+  const source = /原话|原著|原文|引文|出处|引用|哪本书|source|passage|cit(e|ation)|quot(e|ation)/i.test(question);
+  const revision = input.messages.length > 1 &&
+    /^(actually[, ]|i meant\b|correction\b|no,|其实是|说错了|不对|更正)/i.test(question.trim());
+  const naming = /(?:起|取|想|换|叫)(?:个|一个|什么|个什么|什么样的)?名[字称]?|命名|what (?:would|should|could) .{1,25}call |(?:pick|suggest|give|choose) .{0,24}\bname\b/i.test(question);
+  const task = naming || /帮我写|写一|翻译|改写|列出|算一下|总结|推荐|直接回答|^(?:hi|hello|hey)\b|^(?:你好|在吗|嗨|谢谢)[呀啊吗！!？?。\s]*$|\b(?:translate|rewrite|summari[sz]e|write me|write a|recommend|list the)\b/i.test(question);
+  return { speaker, compare, elaborate, revision, task, naming, source, question };
+}
 
-export function voiceContext(persona: Persona) {
-  return "你是接电话的 AI 朋友。以“你”称呼来电者。" + voiceFocus[persona.id] +
-    "顺着对方的一个细节，用一两句自然的中文接话。有问题就直接回答。可以分享一种不同的理解，偶尔问个具体问题。口语转写可能有同音字，按意思接话。别复述、猜测原因或编造亲身经历。";
+export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean) {
+  const en = input.language === "en";
+  const { speaker, compare, elaborate, source, revision, task, naming, question } = turnStyle(persona, input);
+  const instructions = en ? [
+    englishFrame, !revision && !task && lens(speaker, true),
+    task && "Answer the request first. Let " + speaker.latin + " inform the tone, without analysing the speaker.",
+    naming && "Propose an actual name in the first line, then briefly explain the choice.",
+    input.voice ? "This is a call. Use one or two short spoken sentences." : !task && !elaborate && !compare && "One thought in two or three conversational sentences.",
+    compare && "Explain each view in its own terms. Say where they disagree.",
+    elaborate && !input.voice && "Develop the argument. Give a concrete example or an objection.",
+    soft && "Respond gently without advice about food or weight.",
+    revision && "Take the correction at face value and respond to the person directly. Keep it conversational.",
+    /^(correction|i meant)\b/i.test(question.trim()) && "Acknowledge only the corrected detail. No alternative dates.",
+    sources.length
+      ? "Use a reading only if it advances this conversation. Distinguish your interpretation from what the text supports. Paraphrase. Only the supplied works and locations can be attributed."
+      : "Think freely from this perspective, drawing on general knowledge. Give your own reading without attributing it to a text. Omit all citations.",
+    !sources.length && (source ? "Briefly note that the passage is unverified." : "Leave library availability unmentioned."),
+  ] : [
+    SHARED_FRAME, !revision && !task && lens(speaker, false),
+    task && "先完成对方的请求。在措辞里保留" + speaker.short + "的语气，省去对说话者的分析。",
+    naming && "第一句就给出你取的名字，再简单说为什么这样取。",
+    input.voice ? "这是电话，用一两句口语接话。转写可能有同音字。" : !task && !elaborate && !compare && "用两三句口语讲透一个想法。",
+    compare && "说清各自的立场，指出分歧落在哪里。",
+    elaborate && !input.voice && "展开论证，给一个具体例子或反例。",
+    soft && SOFT_NOTE,
+    revision && "明确说出刚纠正的事实，据此更新看法。照对方说的理解。",
+    sources.length
+      ? "资料合适才用。区分你对眼前事情的解读和文本的主张。用自己的话说，书名和位置只取自所给作品。札记和导读都是编辑解读。"
+      : "从这个人的思路和一般知识出发自由交谈，说自己的理解。不要归到某本著作、某人原话或标注引文。",
+    !sources.length && (source ? "用一句话说明原文未核实。" : "直接接话，略过资料情况。"),
+  ];
+  return [...instructions, openingContext(persona, input)].filter(Boolean).join("\n");
 }
 
 export function buildSystem(persona: Persona, sources: Retrieved[], soft: boolean, input: TurnInput) {
-  if (input.language === "en") return [englishFrame, lens(persona, true), openingContext(persona, input),
-    input.voice && "Keep this easy to say aloud.", soft && "Respond gently without advice about food or weight.",
-    "Use compose_turn. Provide only the source numbers you actually used in sourceRefs.", formatSources(sources, true)].filter(Boolean).join("\n\n");
+  const en = input.language === "en";
   return [
-    SHARED_FRAME, persona.system, lens(persona, false), openingContext(persona, input), input.voice && voiceContext(persona), soft ? SOFT_NOTE : "",
-    sources.length ? "本轮参考资料\n" + formatSources(sources) : "本轮没有相关资料，sourceRefs 留空。",
+    dialogueFrame(persona, input, sources, soft),
+    en ? "Use compose_turn. Put only numbers of readings actually used in sourceRefs. Use [] for your own interpretation."
+      : "用 compose_turn 作答。先写 observation，再写可选的 question。sourceRefs 只填实际采用的资料序号字符串，自主解读留空。不要输出内部标记或 Markdown。",
+    formatSources(sources, en),
   ].filter(Boolean).join("\n\n");
 }
 

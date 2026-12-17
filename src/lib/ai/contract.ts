@@ -10,7 +10,7 @@ export const requestSchema = z.object({
   messages: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().trim().min(1).max(3000),
-    receipt: z.string().max(64).optional(),
+    receipt: z.string().max(2048).optional(),
   })).min(1).max(32),
   dish: z.object({
     items: z.array(z.string().max(120)).max(12),
