@@ -1,5 +1,23 @@
 # 午休还剩十二分钟 / Twelve Minutes
 
+## 实机版 · 同一个问题，换三个人聊
+
+40 秒竖屏，沿用花园、英文旁白和片尾。选好第一位对谈者后，拨动两次桌沿，把同一个问题带到另外两个席位。最后从齐泽克的回复打开 Sources，经过 The injunction to enjoy 札记和 Further reading 下的导读，点击 View edition，看到[文章页面](https://www.lacan.com/zizek-youmay.htm)的刊名、标题、日期和署名。
+
+录制使用本机网页和独立的 Edge 配置目录。先在本机 `/api/chat` 对同一个英文问题做多次测试，选用三条完整的 Qwen3 4B Instruct 2507 回答。[回放数据](takes.json)只保留问题、实际回答和原有的资料信息。录制时仅拦截本页的对话请求，核对席位和输入后回放。网页处理拖动、换席、消息排版、资料面板和外链。剪辑缩短了等待和重复输入，增加手势、字幕与局部放大。旁白是体验者的转述。网页的实际生成能力取决于所接的模型。
+
+按下方说明安装依赖并启动本地网站和语音服务。默认地址是 `http://127.0.0.1:3237`，可设置 `CAFE_URL` 和 `CHROME_BIN`。从仓库根目录运行以下命令。录制最后一步需要访问文章页面。
+
+```sh
+node film/capture.mjs --edition
+node film/roundtable.mjs --proof
+node film/roundtable.mjs
+```
+
+在 `.audit/round` 核对两张拼图。字号、换行或原文网页变化会影响划线和放大位置。影片、两张封面和字幕输出到 `.audit/round/exports`。X-EN 为英文字幕，XHS-ZH 为中文字幕。改过旁白后先移走对应的编号 WAV。混音与原版共用合成乐器，旧版片尾取自下方的 34 秒成片。
+
+## 概念版 · 午休还剩十二分钟
+
 [播放 34 秒竖屏版](../docs/Twelve-Minutes.mp4) · [中文字幕](Twelve-Minutes.zh.srt) · [英文字幕](Twelve-Minutes.en.srt) · [五个席位的对话设计](../docs/VOICES.md)
 
 在一段午休里，叙述者把打开工作群的动作带到圆桌。转到梅洛-庞蒂，她注意到手指的习惯。再转到波伏瓦，问题变成谁能决定午休何时开始。最后在齐泽克这一席，她翻到 [You May!](https://www.lacan.com/zizek-youmay.htm)，读到连享受都可能变成一项要求。

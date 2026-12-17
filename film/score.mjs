@@ -16,7 +16,8 @@ const lines = [
 ];
 
 // One neutral narrator. The questions are the listener's own reflections.
-export async function score(cache) {
+export async function score(cache, options = {}) {
+  const { duration: length, narration: lines, ticks, extraBars = [] } = { ...defaults, ...options };
   const samples = new Float32Array(length * hz);
   const speech = new Float32Array(samples.length);
   for (const [i, [at, text]] of lines.entries()) {
@@ -62,7 +63,7 @@ export async function score(cache) {
     [38,53,57,60,64],[43,53,59,62,69],[36,52,55,59,62],[41,52,57,60,67],
     [35,53,57,62,69],[40,50,56,60,65],[33,48,55,59,64],[45,55,61,65,70],
     [38,53,57,60,64],[43,53,59,62,69],[36,52,55,59,62],[41,52,57,60,67],
-    [38,53,57,60,64],[36,52,55,59,62,67],
+    ...extraBars,[38,53,57,60,64],[36,52,55,59,62,67],
   ];
   for (const [b,[bass,...chord]] of changes.entries()){
     const start=b*4*beat+0.04;
@@ -78,7 +79,7 @@ export async function score(cache) {
     }
   }
   for(const [at,n] of [[2.34,76],[2.68,79],[5.96,74],[6.25,72],[11.94,71],[15.3,76],[18.9,69],[23.1,74],[27.96,71],[28.36,67],[31.3,79],[31.96,76]]) note(at,pitch(n),.022,1.5,.028);
-  for(const t of [0.09,2.9,6.22,9.55,10.06,10.31,10.57,10.84,11.15,11.53,12.28,15.94,19.6,23.98,28.66]){
+  for(const t of ticks){
     brush(t-.09,.24,.043);
     note(t,1096,.025,.28,.001,[1,1.62,2.78,4.18]);
     note(t+.006,194,.036,.105,.002);
@@ -96,3 +97,7 @@ export async function score(cache) {
     return Math.min(1,Math.sqrt(amp/200)*5.8);
   };
 }
+const defaults = {
+  duration: length, narration: lines,
+  ticks: [0.09,2.9,6.22,9.55,10.06,10.31,10.57,10.84,11.15,11.53,12.28,15.94,19.6,23.98,28.66],
+};
