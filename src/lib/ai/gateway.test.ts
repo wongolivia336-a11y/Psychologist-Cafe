@@ -106,6 +106,8 @@ it("describes deployment errors without logging the gateway payload", async () =
 
 it("serves the library after the burst limit", async () => {
   vi.stubEnv("CAFE_RL_CHAT", "1");
+  expect((await turn("zizek", "What's the source?")).done.mode).toBe("local");
+  expect((await turn("zizek", "What did I mention?")).done.mode).toBe("memory");
   remote.mockResolvedValueOnce(completion());
   expect((await turn("zizek")).done.mode).toBe("live");
   expect((await turn("beauvoir")).done.mode).toBe("local");

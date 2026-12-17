@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   // Next traces the JS import but cannot infer the two runtime assets loaded by ONNX.
   outputFileTracingIncludes: {
     "/api/chat": ["./data/index.json", "./data/encoder/*",
+      "./node_modules/@node-llama-cpp/linux-x64/bins/linux-x64/*",
       "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
       "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs"],
     "/api/**": ["./data/index.json"],

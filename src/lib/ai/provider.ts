@@ -17,6 +17,7 @@ export function provider() {
   // A hosted deployment must explicitly opt into a remote provider. A stale
   // provider key must never act as a paid fallback when the budget runs out.
   const backend = process.env.CAFE_BACKEND;
+  if (backend === "embedded") return "embedded";
   if (backend === "gateway") return "gateway";
   if (backend && backend !== "anthropic") return;
   if (process.env.VERCEL && backend !== "anthropic") return;

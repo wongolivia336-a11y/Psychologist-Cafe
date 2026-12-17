@@ -52,5 +52,9 @@
     "tsx": "^4.20.0",
     "typescript": "^5.9.2",
     "vitest": "^3.2.7"
+  },
+  "optionalDependencies": {
+    "@node-llama-cpp/linux-x64": "3.22.4",
+    "@node-llama-cpp/win-x64": "3.22.4"
   }
 }

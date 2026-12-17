@@ -1,10 +1,11 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
+import { embedded } from "./embedded";
 import { z } from "zod";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
 import { dialogueFrame, turnStyle } from "../prompt";
-import { conversationalMove } from "./style";
+import { conversationalMove, lens } from "./style";
 import { history } from "./history";
 import { exampleNumber, isFollowUp } from "./context";
 import type { TurnInput } from "./contract";
@@ -17,9 +18,9 @@ const delta = z.object({ choices: z.array(z.object({
 export class CompletionUnavailable extends Error {}
 
 const gatewayModel = "alibaba/qwen3.7-flash";
-type Engine = "gateway" | "llama.cpp";
+type Engine = "gateway" | "llama.cpp" | "embedded";
 
-async function openStream(engine: Engine, messages: { role: string; content: string }[], signal: AbortSignal) {
+async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal) {
   const remote = engine === "gateway";
   const headers = new Headers({ "Content-Type": "application/json" });
   if (remote) {
@@ -94,6 +95,18 @@ async function* completion(response: Response, signal: AbortSignal) {
   }
 }
 
+async function* smallModel(messages: {role: string; content: string}[], signal: AbortSignal, prefix = "") {
+  try {
+    yield* embedded(messages, AbortSignal.any([signal, AbortSignal.timeout(50_000)]), prefix);
+  } catch (error) {
+    signal.throwIfAborted();
+    const reason = error instanceof Error ? error.message : "";
+    const known = /^(busy|context|init|checksum|size|weights|download \d{3})$/.test(reason);
+    const code = (error as NodeJS.ErrnoException)?.code;
+    throw new CompletionUnavailable(known ? reason : code && /^[A-Z_]+$/.test(code) ? code : "inference failed");
+  }
+}
+
 export async function composeChat(
   engine: Engine,
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
@@ -106,6 +119,30 @@ export async function composeChat(
   const scene = example && scenes[example - 1];
   const reference = scene ? [] : sources;
   const en = input.language === "en";
+  if (engine === "embedded" && !scene) {
+    const chat = history(persona, input);
+    const current = chat.pop()!;
+    const idea = reference.slice(0, compare ? 2 : 1).map(({ section, text }) =>
+      section + " — " + text.split("\n")[0].slice(0, 180)).join("\n");
+    const method = soft || task ? "" : conversationalMove(speaker, en, move ?? "observe");
+    const instructions = [
+      en ? "Address the user as you. Reply in two short English sentences. No quotes or citations."
+        : "和朋友聊天，用第二人称。只用两句中文口语，别引经据典。",
+      lens(speaker, en), method,
+      idea && (en ? "Apply this idea to their exact situation: " : "把这个观点用在对方的具体处境里：") + idea,
+      soft && (en ? "Be gentle. Give no medical or dietary advice." : "语气温和，不提供医疗和饮食建议。"),
+    ].filter(Boolean).join("\n");
+    const short = [
+      {role: "system", content: instructions},
+      ...chat.slice(-2).map(m => ({role: m.role, content: m.content.slice(-180)})),
+      {role: "user", content: current.content.slice(-750)},
+    ];
+    const personal = !chat.length && !task && !soft && !concept && move === "observe"
+      && /\b(i|my|me)\b/i.test(current.content);
+    const prefix = personal && en ? "You" : "";
+    for await (const chunk of smallModel(short, signal, prefix)) onText(chunk);
+    return [];
+  }
   const evidence = reference.map(({ meta, section, text }, i) => {
     const type = meta.license === "original-summary" ? (en ? "Note" : "札记")
       : meta.license === "reading-guide" ? (en ? "Guide" : "导读") : (en ? "Text" : "原著");
@@ -170,14 +207,16 @@ export async function composeChat(
       : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
   }
   const instruction = scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system;
-  const response = await openStream(engine, [{ role: "system", content: instruction }, ...turns], signal);
+  const messages = [{ role: "system", content: instruction }, ...turns];
+  const output = engine === "embedded" ? smallModel(messages, signal)
+    : completion(await openStream(engine, messages, signal), signal);
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
   const refs = new Set<string>(scene ? ["1"] : []);
   let tail = "";
   let started = false;
   let space = "";
-  for await (const chunk of completion(response, signal)) {
+  for await (const chunk of output) {
     const text = (tail + chunk).replace(/\[(\d+)\]/g, (_, n: string) => {
       if (/^[1-9]\d*$/.test(n) && Number(n) <= reference.length) {
         refs.add(n);

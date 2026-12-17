@@ -47,4 +47,4 @@ export type StreamEvent =
   | { event: "sources"; data: Source[] }
   | { event: "error"; data: { message: string } }
   | { event: "done"; data: { mode: "live" | "local" | "fallback" | "memory" | "quiet" | "crisis";
-      provider?: "anthropic" | "llama.cpp" | "gateway"; ranking?: Ranking; encoded?: boolean; receipt?: string } };
+      provider?: "anthropic" | "llama.cpp" | "gateway" | "embedded"; ranking?: Ranking; encoded?: boolean; receipt?: string } };

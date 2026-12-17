@@ -24,7 +24,9 @@ export function routeTurn(input: TurnInput) {
 
 export async function runTurn(
   persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit,
-  { route = routeTurn(input), localOnly = false }: { route?: ReturnType<typeof routeTurn>; localOnly?: boolean } = {},
+  { route = routeTurn(input), localOnly = false, allowRemote }: {
+    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>;
+  } = {},
 ) {
   signal.throwIfAborted();
   if (route === "crisis" || route === "quiet") {
@@ -46,6 +48,8 @@ export async function runTurn(
   }
   const question = input.messages.at(-1)!.content.trim();
   const lookup = !soft && asksForSource(question);
+  // Local recall and provenance never consume a visitor's model allowance.
+  localOnly = lookup || localOnly || (allowRemote !== undefined && !await allowRemote());
   const engine = localOnly ? undefined : provider();
   let sources: Retrieved[] = [];
   let cited: string[] = [];

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { requestSchema } from "@/lib/ai/contract";
-import { runTurn, routeTurn } from "@/lib/ai/agent";
+import { runTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
 import { checkLimit, clientIp } from "@/lib/ratelimit";
 import { provider } from "@/lib/ai/provider";
@@ -17,11 +17,9 @@ export async function POST(req: NextRequest) {
   const persona = getPersona(input.personaId);
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
-  const route = routeTurn(input);
   const engine = provider();
-  const paid = engine === "gateway" || engine === "anthropic" || process.env.VOYAGE_API_KEY || useJev();
-  const localOnly = Boolean(paid && route !== "crisis" && route !== "quiet"
-    && !(await checkLimit("chat", clientIp(req.headers))).ok);
+  const paid = (engine && engine !== "llama.cpp") || process.env.VOYAGE_API_KEY || useJev();
+  const allowRemote = async () => !paid || (await checkLimit("chat", clientIp(req.headers))).ok;
 
   const cancel = new AbortController();
   const signal = AbortSignal.any([req.signal, cancel.signal]);
@@ -32,7 +30,7 @@ export async function POST(req: NextRequest) {
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
       try {
-        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { route, localOnly });
+        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { allowRemote });
       } catch (error) {
         if (!signal.aborted) {
           console.error("[chat]", error instanceof Error ? error.name : "failed");

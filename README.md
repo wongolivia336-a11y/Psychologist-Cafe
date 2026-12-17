@@ -89,6 +89,8 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 
 用网关上线前，在 [AI Gateway Budgets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) 为当前项目设置累计预算，选择不重置。在正式环境设置 `CAFE_BACKEND=gateway` 和随机生成的 `CAFE_RECEIPT_SECRET`，重新部署。网关每次最多输出 384 tokens。超限或不可用时回到本地资料，已经开始的回复中断时不会拼接模板。查阅署名出处无需生成。`CAFE_RL_CHAT` 和 `CAFE_DAILY_CHAT` 用于削减突发请求，跨实例共享限流需要 Upstash。
 
+上线后可用 `node --use-env-proxy --import tsx scripts/verify-live.ts https://psychologist-cafe.vercel.app` 复测影片问题。它会按三席分别发送同一句话，再带签名追问出处。会消耗三次生成请求。任一席回退或无法追溯到相应作品，命令就会失败。
+
 `npm run build` 检查编码器后生成 `data/index.json` 再构建 Next.js。Vercel 上的对话和原著查询函数均打包索引。在线对话额度用尽后转为本地检索。默认付费对话限额为每 IP 每十分钟 30 次、全站每天 400 次，识图分别为 10 次与 80 次。单实例计数会随重启重置，覆盖选项见 [.env.example](.env.example)。
 
 ## 手记
