@@ -95,9 +95,9 @@ async function* completion(response: Response, signal: AbortSignal) {
   }
 }
 
-async function* smallModel(messages: {role: string; content: string}[], signal: AbortSignal, prefix = "") {
+async function* smallModel(messages: {role: string; content: string}[], signal: AbortSignal, prefix = "", concise = false) {
   try {
-    yield* embedded(messages, AbortSignal.any([signal, AbortSignal.timeout(50_000)]), prefix);
+    yield* embedded(messages, AbortSignal.any([signal, AbortSignal.timeout(50_000)]), prefix, concise);
   } catch (error) {
     signal.throwIfAborted();
     const reason = error instanceof Error ? error.message : "";
@@ -122,10 +122,36 @@ export async function composeChat(
   if (engine === "embedded" && !scene) {
     const chat = history(persona, input);
     const current = chat.pop()!;
+    if (correction && !soft) {
+      // Keep the new fact next to the speaker's original words. With a short
+      // context even a single old assistant interpretation tends to resurface.
+      const prior = chat.filter(m => m.role === "user").at(-1)?.content.slice(-240);
+      const instruction = en
+        ? "Accept your friend's correction. Say what you got wrong and how the new fact changes the situation. Use two short sentences. No advice."
+        : "朋友刚刚纠正了你。先说清对方的真实理由，再说这个事实改变了你的哪个判断。用两句口语，不给建议。";
+      const update = [
+        prior && (en ? "Earlier: " : "之前说：") + prior,
+        (en ? "Correction: " : "更正：") + current.content.slice(-420),
+      ].filter(Boolean).join("\n");
+      const messages = [{role: "system", content: instruction}, {role: "user", content: update}];
+      for await (const chunk of smallModel(messages, signal, en ? "You" : "原来你", true)) onText(chunk);
+      return [];
+    }
     const idea = reference.slice(0, compare ? 2 : 1).map(({ section, text }) =>
       section + " — " + text.split("\n")[0].slice(0, 180)).join("\n");
     const method = soft || task ? "" : conversationalMove(speaker, en, move ?? "observe");
-    const instructions = [
+    const clarify = !en && !idea && !soft && !task && !chat.length && move === "observe" && current.content.includes("我");
+    const question = {
+      beauvoir: "从现实条件出发，问一个关于选择的问题。",
+      "merleau-ponty": "从身体感受出发，问一个关于动作的问题。",
+      zizek: "找出最荒唐的规矩，用幽默的反问让人重新看它。",
+      lacan: "找出一个值得追问的词，问问对方为何这样说。",
+      husserl: "从对方亲眼见到的细节出发，问一个关于感知的问题。",
+      all: "从一个具体细节出发，问一个哲学问题。",
+    };
+    const instructions = clarify
+      ? "你是一个哲学评论者。对方在讲自己的生活，你不在场。不要猜原因。" + question[speaker.id]
+      : [
       en ? "Address the user as you. Reply in two short English sentences. No quotes or citations."
         : "和朋友聊天，用第二人称。只用两句中文口语，别引经据典。",
       lens(speaker, en), method,
@@ -138,9 +164,9 @@ export async function composeChat(
       {role: "user", content: current.content.slice(-750)},
     ];
     const personal = !chat.length && !task && !soft && !concept && move === "observe"
-      && /\b(i|my|me)\b/i.test(current.content);
-    const prefix = personal && en ? "You" : "";
-    for await (const chunk of smallModel(short, signal, prefix)) onText(chunk);
+      && (en ? /\b(i|my|me)\b/i : /我/).test(current.content);
+    const prefix = personal ? (en ? "You" : "你") : "";
+    for await (const chunk of smallModel(short, signal, prefix, !task && !compare && !elaborate)) onText(chunk);
     return [];
   }
   const evidence = reference.map(({ meta, section, text }, i) => {

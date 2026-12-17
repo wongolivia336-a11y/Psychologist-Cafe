@@ -96,7 +96,7 @@ export function chatTemplate(messages: Message[]) {
 
 // Share immutable weights only. Each conversation has a fresh KV cache.
 // On a busy single-core instance, keep serving the library without a queue.
-export async function* embedded(messages: Message[], signal: AbortSignal, prefix = "") {
+export async function* embedded(messages: Message[], signal: AbortSignal, prefix = "", concise = false) {
   if (busy || Date.now() < retryAt) throw Error("busy");
   busy = true;
   try {
@@ -113,7 +113,6 @@ export async function* embedded(messages: Message[], signal: AbortSignal, prefix
     try {
       if (!await context.init()) throw Error("init");
       sampler.applyConfig({ temperature: 0.45, seed: 72, topK: 20, topP: 0.9 });
-      if (prefix) yield prefix;
       const generated: number[] = [];
       let emitted = "";
       let index = 0;
@@ -135,12 +134,14 @@ export async function* embedded(messages: Message[], signal: AbortSignal, prefix
         const text = model.detokenize(Uint32Array.from(generated));
         // Partial byte tokens can temporarily end in a replacement character.
         if (!text.endsWith("\ufffd") && text.length > emitted.length) {
-          yield text.slice(emitted.length);
+          yield (emitted ? "" : prefix) + text.slice(emitted.length);
           emitted = text;
+          if (concise && (text.match(/[。！？]|[.!?](?=\s|$)/g)?.length ?? 0) >= 2) break;
           if (n > 76 && /[.!?。！？]$/.test(text)) break;
         }
         await decode(Uint32Array.of(token), true);
       }
+      if (!emitted.trim()) throw Error("empty");
     } finally {
       sampler.dispose();
       await context.dispose();
