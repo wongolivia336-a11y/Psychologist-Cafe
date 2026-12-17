@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
 import { z } from "zod";
 import type { Persona } from "../personas";
@@ -11,19 +12,47 @@ import type { TurnInput } from "./contract";
 const delta = z.object({ choices: z.array(z.object({
   delta: z.object({ content: z.string().nullable().optional() }),
   finish_reason: z.string().nullable().optional(),
-})).min(1) });
+})) });
 
-export class LlamaUnavailable extends Error {}
+export class CompletionUnavailable extends Error {}
+
+const gatewayModel = "alibaba/qwen3.7-flash";
+type Engine = "gateway" | "llama.cpp";
+
+async function openStream(engine: Engine, messages: { role: string; content: string }[], signal: AbortSignal) {
+  const remote = engine === "gateway";
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (remote) {
+    // Only deployment credentials participate in the project's Gateway budget.
+    const token = await getVercelOidcToken().catch(() => null);
+    if (!token) throw new CompletionUnavailable("No deployment identity");
+    headers.set("Authorization", "Bearer " + token);
+  }
+  const options = remote ? {
+    model: gatewayModel, temperature: 0.5, max_tokens: 384, reasoning_effort: "none",
+    providerOptions: { gateway: { zeroDataRetention: true } },
+  } : {
+    model: process.env.CAFE_MODEL || "local", temperature: 0.32, max_tokens: 450,
+    repeat_penalty: 1.06, chat_template_kwargs: { enable_thinking: false },
+  };
+  const url = remote ? "https://ai-gateway.vercel.sh/v1/chat/completions"
+    : `http://127.0.0.1:${llamaPort()}/v1/chat/completions`;
+  return fetch(url, {
+    method: "POST", redirect: "error", cache: "no-store", headers,
+    body: JSON.stringify({ ...options, messages, stream: true }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(remote ? 25_000 : 48_000)]),
+  }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
+}
 
 async function* completion(response: Response, signal: AbortSignal) {
-  if (!response.ok || !response.body) throw new LlamaUnavailable("llama.cpp HTTP " + response.status);
+  if (!response.ok || !response.body) throw new CompletionUnavailable("HTTP " + response.status);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
     for (;;) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
-      if (done) throw new LlamaUnavailable("Truncated completion");
+      if (done) throw new CompletionUnavailable("Truncated completion");
       const lines = (buffer + value).split(/\r?\n/);
       buffer = lines.pop()!;
       for (const line of lines) {
@@ -31,16 +60,22 @@ async function* completion(response: Response, signal: AbortSignal) {
         const data = line.slice(5).trim();
         if (data === "[DONE]") return;
         const choice = delta.parse(JSON.parse(data)).choices[0];
-        if (choice.finish_reason === "length") throw new LlamaUnavailable("Truncated answer");
+        if (!choice) continue; // Usage-only frames have no choices.
+        if (choice.finish_reason && choice.finish_reason !== "stop") throw new CompletionUnavailable("Incomplete answer");
         if (choice.delta.content) yield choice.delta.content;
       }
     }
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof CompletionUnavailable) throw error;
+    throw new CompletionUnavailable("Invalid completion stream");
   } finally {
     await reader.cancel().catch(() => {});
   }
 }
 
-export async function composeLocal(
+export async function composeChat(
+  engine: Engine,
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
   signal: AbortSignal, onText: (text: string) => void,
 ) {
@@ -114,14 +149,8 @@ export async function composeLocal(
       ? "\n[" + direction + " " + grounding + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
       : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
   }
-  const response = await fetch(`http://127.0.0.1:${llamaPort()}/v1/chat/completions`, {
-    method: "POST", redirect: "error", cache: "no-store", headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.CAFE_MODEL || "local", messages: [{ role: "system", content: scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system }, ...turns],
-      stream: true, temperature: 0.32, repeat_penalty: 1.06, max_tokens: 450, chat_template_kwargs: { enable_thinking: false },
-    }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(48_000)]),
-  }).catch(() => { throw new LlamaUnavailable("llama.cpp unavailable"); });
+  const instruction = scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system;
+  const response = await openStream(engine, [{ role: "system", content: instruction }, ...turns], signal);
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
   const refs = new Set<string>(scene ? ["1"] : []);
@@ -146,6 +175,7 @@ export async function composeLocal(
       started = true;
     }
   }
+  if (!started) throw new CompletionUnavailable("Empty completion");
   if (tail) onText(tail);
   return [...refs];
 }

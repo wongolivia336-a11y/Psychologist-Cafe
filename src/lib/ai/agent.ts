@@ -5,7 +5,7 @@ import type { StreamEvent, TurnInput } from "./contract";
 import { previousEvidence, replyReceipt, sourceAnswer } from "./provenance";
 import { localReply } from "./local";
 import { compose } from "./model";
-import { composeLocal, LlamaUnavailable } from "./llama";
+import { composeChat, CompletionUnavailable } from "./chat-completions";
 import { provider } from "./provider";
 import { asksForSource, memoryLookup, refersToPreviousSource } from "./context";
 import { selectReadings, readings, type Ranking } from "./reading";
@@ -86,14 +86,16 @@ export async function runTurn(
   let refs: string[] = [];
   if (engine) {
     try {
-      const generate = engine === "llama.cpp" ? composeLocal : compose;
-      refs = await generate(persona, input, sources, soft, signal, delta => publish(filter.push(delta)));
+      const stream = (delta: string) => publish(filter.push(delta));
+      refs = engine === "anthropic"
+        ? await compose(persona, input, sources, soft, signal, stream)
+        : await composeChat(engine, persona, input, sources, soft, signal, stream);
       mode = "live";
     } catch (error) {
       signal.throwIfAborted();
       // Never splice a local ending onto a partial model reply.
-      if (sent || !(error instanceof APIError || error instanceof LlamaUnavailable)) throw error;
-      console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.name);
+      if (sent || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
+      console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.message);
       filter = new StreamingFilter();
       mode = "fallback";
     }

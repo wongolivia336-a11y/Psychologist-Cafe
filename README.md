@@ -20,7 +20,7 @@
 
 ## 自由对话和查证
 
-接入 llama.cpp 或 Claude 后，五个席位共用一个生成模型。每一席都有独立的[思考方式和表达习惯](src/lib/ai/style.ts)。对话允许检索结果为空，索引故障也能继续生成。普通对话和电话偏短，比较或要求深入讨论时可以展开。未配置模型时，服务只提供本地资料和记录查询。
+接入 Vercel AI Gateway、llama.cpp 或 Claude 后，五个席位共用一个生成模型。每一席都有独立的[思考方式和表达习惯](src/lib/ai/style.ts)。对话允许检索结果为空，索引故障也能继续生成。普通对话和电话偏短，比较或要求深入讨论时可以展开。未配置模型时，服务只提供本地资料和记录查询。
 
 讲一件小事，然后问「这在哲学里叫什么？」或 “What’s the concept behind that?”，可以从自己的经历学一个概念。问「换个问法呢？」试试改变问题本身。追问「哪本书？」可以对照刚才用过的资料。
 
@@ -75,7 +75,9 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 
 | 变量 | 用途 |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | 开启 Claude 对话及照片描述 |
+| `CAFE_BACKEND` | Vercel 默认只查资料。`gateway` 用项目 OIDC 调用 Qwen 3.7 Flash，`anthropic` 显式启用 Claude |
+| `CAFE_RECEIPT_SECRET` | 服务端保存的随机密钥，跨实例验证上轮回答和出处的对应关系 |
+| `ANTHROPIC_API_KEY` | Claude 对话及照片描述的凭证。Gateway 模式下不会调用它 |
 | `CAFE_LLAMA_PORT` | 使用本机 llama.cpp，优先于 Claude 对话 |
 | `CAFE_TTS_PORT` | 本机语音合成端口，默认由 `npm run cafe` 设置为 18338 |
 | `CAFE_MODEL` | 覆盖模型名，Claude 默认使用 `claude-sonnet-4-6` |
@@ -84,6 +86,8 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 | `CAFE_RANKER` | `local` 固定本地排序，`jev` 开启 Jev。无直连密钥时用 [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) 的 `AI_GATEWAY_API_KEY` 或 Vercel OIDC |
 | `VOYAGE_API_KEY` | 可选。建索引和运行时都配置后使用多语言向量与 BM25 融合 |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 跨实例共享请求计数。未配置时只在当前进程计数 |
+
+用网关上线前，在 [AI Gateway Budgets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) 为当前项目设置累计预算，选择不重置。在正式环境设置 `CAFE_BACKEND=gateway` 和随机生成的 `CAFE_RECEIPT_SECRET`，重新部署。网关每次最多输出 384 tokens。超限或不可用时回到本地资料，已经开始的回复中断时不会拼接模板。查阅署名出处无需生成。`CAFE_RL_CHAT` 和 `CAFE_DAILY_CHAT` 用于削减突发请求，跨实例共享限流需要 Upstash。
 
 `npm run build` 检查编码器后生成 `data/index.json` 再构建 Next.js。Vercel 上的对话和原著查询函数均打包索引。在线对话额度用尽后转为本地检索。默认付费对话限额为每 IP 每十分钟 30 次、全站每天 400 次，识图分别为 10 次与 80 次。单实例计数会随重启重置，覆盖选项见 [.env.example](.env.example)。
 

@@ -18,7 +18,8 @@ export async function POST(req: NextRequest) {
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
   const route = routeTurn(input);
-  const paid = provider() === "anthropic" || process.env.VOYAGE_API_KEY || useJev();
+  const engine = provider();
+  const paid = engine === "gateway" || engine === "anthropic" || process.env.VOYAGE_API_KEY || useJev();
   const localOnly = Boolean(paid && route !== "crisis" && route !== "quiet"
     && !(await checkLimit("chat", clientIp(req.headers))).ok);
 

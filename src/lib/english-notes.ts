@@ -100,7 +100,7 @@ export const englishNotes: Record<string, Entry> = {
     "Lacan separates the object one aims at from what sets desire in motion. The detail that kept the pursuit alive can be hard to find in the acquired object.",
     "For months the most exciting part of buying a camera was imagining the walks it would make possible.",
     "An invitation arrives. What mattered, it turns out, was a certain person noticing the empty chair."),
-  "身体图式与习惯": note("Body schema and habit", "body schema|muscle memory|without thinking|fingers|password|keyboard|typing|by instinct|reached for|out of habit|automatically|hand remembers|my hands",
+  "身体图式与习惯": note("Body schema and habit", "body schema|muscle memory|without thinking|fingers|password|keyboard|typing|by instinct|reached for|reach for|out of habit|automatically|hand remembers|my hands|my hand on|my hand goes|my thumb|before i notice",
     "How do my fingers remember a password that I can’t recite?",
     "A learned movement changes how the surrounding space is available to the body. The fingers can find the keys without first consulting a map.",
     "Try describing the exact angle of a bicycle turn. Riding around the corner takes less deliberation.",

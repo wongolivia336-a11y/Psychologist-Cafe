@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { anthropic, MODEL } from "@/lib/claude";
+import { provider } from "@/lib/ai/provider";
 import { z } from "zod";
 import { checkLimit, clientIp, limitResponse } from "@/lib/ratelimit";
 
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
     const { imageBase64, mediaType } = parsedRequest.data;
 
     // The browser can still sample the actual photo's palette without a vision model.
-    if (!process.env.ANTHROPIC_API_KEY) {
+    if (provider() !== "anthropic") {
       return Response.json({ local: true });
     }
 
