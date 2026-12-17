@@ -1,4 +1,4 @@
-import { asksPerspective, changesTopic } from "./perspective";
+import { asksForConcept, asksPerspective, changesTopic } from "./perspective";
 import { mentionedAuthors } from "../library";
 import { recallNotes } from "../notes";
 import type { GuestId } from "../guests";
@@ -24,7 +24,8 @@ export function refersToPreviousSource(text: string) {
 
 export function isFollowUp(text: string) {
   const prompt = text.toLowerCase().trim().replace(/[.?!。！？]+$/, "");
-  if (asksForSource(text) || asksPerspective(text)) return true;
+  if (asksForSource(text) || asksPerspective(text) || asksForConcept(text)) return true;
+  if (/^(?:(?:能不能|可以)?(?:换个问法|换个角度|重新提问)[吗呢吧]?|(?:(?:can|could) (?:we|you) )?(?:reframe (?:it|this|that)|ask (?:it|this|that) differently))$/i.test(prompt)) return true;
   if (/^[a-z]/.test(prompt)) return /^(?:(?:could you|can you|please) )?(?:another(?: one)?|give (?:me |us )?(?:an?|another|one more) example|(?:one more|another|an) example|why|how so|go on|tell me more|say more|explain(?: that)?|what do you mean|in (?:plain|simple) (?:english|words))(?:$|\s+(?:for that|is that|that|this|you|can|in|please|from|he|she|it|i|about that)\b)/i.test(prompt);
   if (mentionedAuthors(text).length || /关于|比方说|换个话题|我想聊/.test(text)) return false;
   if (/^(?:说得有点抽象|还是没懂|太抽象了?|再举|换个例子|换种说法|还有别的例子|再说具体点|换个场景)/.test(text)) return true;
