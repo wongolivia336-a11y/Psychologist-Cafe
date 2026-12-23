@@ -177,6 +177,7 @@
 .pick-voice:has(:disabled) { opacity: .65; }
 .voice-strip + .call-actions { margin-top: .8dvh; }
 .voice-list { display: grid; gap: 3px; margin-bottom: 15px; }
+.more-voices { color: var(--accent); gap: 5px; font-size: 14px; min-height: 40px; }
 .voice-list button { gap: 13px; height: 56px; justify-content: flex-start; border-bottom: 1px solid var(--line); }
 .voice-list button[aria-pressed=true] { color: var(--accent); }
 .voice-list b { font: 600 18px var(--song); }

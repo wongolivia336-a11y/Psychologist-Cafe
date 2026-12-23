@@ -38,6 +38,8 @@
 
 ## 开发
 
+已准备好本机模型和私人声线的 Windows 演示机可以直接双击 [Start-Cafe.cmd](Start-Cafe.cmd)。它会检查真实问答与五个中文开场音，再打开本机页面。用 [Stop-Cafe.cmd](Stop-Cafe.cmd) 退出。其他电脑请先看[离线演示配置](docs/DEMO.md)。
+
 `npm run speech` 校验并打包 [Vosk 中英文模型](https://alphacephei.com/vosk/models)（vosk-model-small-cn-0.22 和 vosk-model-small-en-us-0.15），首次构建需要联网。Windows 使用系统 tar，Linux 需要 unzip 和 tar。`npm run build` 会自动尝试准备模型，下载失败时仍可使用支持语音识别的浏览器。部署时需 HTTPS 或本机回环地址才可录音。
 
 建议使用 Node.js 22.13 或更新版本。请在支持标准文件链接语义的本地卷上运行 Next.js 构建。

@@ -54,25 +54,30 @@ export function usePlayback() {
 export function VoiceShelf({ seat, close }: { seat: Guest; close: () => void }) {
   const { t, en } = useLanguage();
   const [choice, choose] = useState(() => preferredVoice(seat.id, en));
+  const ids = availableVoices(en);
+  const hasCast = ids.some(id => voices[id].model === "zipvoice");
+  const [expanded, expand] = useState(() => voices[choice].model !== "zipvoice");
   const sample = usePlayback();
   return <Dialog title={en ? "Voice · " + displayName(seat, en) : seat.short + "的声线"} onClose={close}>
     <div className="voice-list">
-      {availableVoices(en).map((id, i) => {
+      {ids.map((id, i) => {
         const voice = voices[id];
+        if (hasCast && !expanded && voice.model !== "zipvoice") return null;
         const current = id === choice, playing = sample.active === id;
         return <button key={id} aria-pressed={current} onClick={() => {
           choose(id);
           rememberVoice(seat.id, id);
           sample.play(id, greetingFor(id), id);
         }}>
-          <i>0{i + 1}</i>
+          <i>{String(i + 1).padStart(2, "0")}</i>
           <b>{voice.name}</b>
-          <small>{voice.model === "kokoro" ? t("细腻 · 稍慢", "Soft · Unhurried") : t("轻快", "Bright")}</small>
+          <small>{voice.model === "zipvoice" ? voice.tone : voice.model === "kokoro" ? t("细腻 · 稍慢", "Soft · Unhurried") : t("轻快", "Bright")}</small>
           {current && <Icon name="check" size={16}/>}
           <span data-playing={playing}><Icon name={playing ? "stop" : "speaker"}/></span>
         </button>;
       })}
     </div>
-    <p role="status" className="hint">{sample.issue || t("点一下试听并选用，下次入席还会是这个声音。", "Tap to hear and select a voice for your next visit.")}</p>
+    {hasCast && !expanded && <button type="button" className="more-voices" onClick={() => expand(true)}>更多声线 <Icon name="down" size={14}/></button>}
+    <p role="status" className="hint">{sample.issue || (hasCast ? "点一下试听并选用。前五款为原创中文声线。" : t("点一下试听并选用，下次入席还会是这个声音。", "Tap to hear and select a voice for your next visit."))}</p>
   </Dialog>;
 }

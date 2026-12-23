@@ -1,4 +1,4 @@
-import { greetingFor, type Voice } from "./voices";
+import { greetingFor, voices, type Voice } from "./voices";
 
 export type Clip = AudioBuffer | null;
 
@@ -7,7 +7,6 @@ export type Clip = AudioBuffer | null;
 export function createSpeaker() {
   let audio: AudioContext | undefined;
   let meter: AnalyserNode | undefined;
-  let fallback = false;
   try {
     audio = new AudioContext();
     meter = audio.createAnalyser();
@@ -22,8 +21,8 @@ export function createSpeaker() {
   }
 
   async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {
-    const welcome = text === greetingFor(voice);
-    if (!audio || (!welcome && fallback)) return null;
+    const welcome = voices[voice].model !== "zipvoice" && text === greetingFor(voice);
+    if (!audio || signal.aborted) return null;
     try {
       const response = await fetch(welcome ? "/audio/" + voice + ".wav" : "/api/voice", {
         ...(!welcome && {
@@ -31,12 +30,10 @@ export function createSpeaker() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ voice, text }),
         }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(welcome ? 4000 : 20000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(welcome ? 4000 : voices[voice].model === "zipvoice" ? 44000 : 20000)]),
       });
-      if (!response.ok) {
-        if (response.status === 503) fallback = true;
-        return null;
-      }
+      // Fall back for this phrase only. The local worker can restart mid-call.
+      if (!response.ok) return null;
       const buffer = await audio.decodeAudioData(await response.arrayBuffer());
       if (buffer.duration < .08 || !buffer.getChannelData(0).some(sample => Math.abs(sample) > .001)) return null;
       return buffer;

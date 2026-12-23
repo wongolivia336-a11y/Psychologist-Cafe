@@ -2,6 +2,7 @@ import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
 import { embedded } from "./embedded";
 import { z } from "zod";
+import { localRequest } from "../local-worker";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
 import { dialogueFrame, turnStyle } from "../prompt";
@@ -38,7 +39,8 @@ async function openStream(engine: Exclude<Engine, "embedded">, messages: { role:
   };
   const url = remote ? "https://ai-gateway.vercel.sh/v1/chat/completions"
     : `http://127.0.0.1:${llamaPort()}/v1/chat/completions`;
-  return fetch(url, {
+  const request = remote ? fetch : localRequest;
+  return request(url, {
     method: "POST", redirect: "error", cache: "no-store", headers,
     body: JSON.stringify({ ...options, messages, stream: true }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(remote ? 25_000 : 48_000)]),
@@ -200,7 +202,9 @@ export async function composeChat(
   const last = turns.at(-1)!;
   if (!scene) {
     const deep = !input.voice && (compare || elaborate);
-    const length = task && !input.voice ? (en ? "Reply" : "") :
+    const length = input.voice && !task ? (en ? "Two spoken sentences, at most 32 words" :
+      "最多一个反问，四十个字以内，用两句话") :
+      task && !input.voice ? (en ? "Reply" : "") :
       deep ? (en ? "Two short paragraphs" : "用两小段展开") : (en ? "Two sentences" : "用两句话");
     const evidenceRule = reference.length
       ? (en ? "Mark borrowed ideas with [1], [2] etc. only as applicable." : "用到资料才在相应句末标序号。")
@@ -217,7 +221,15 @@ export async function composeChat(
     } else if (move === "observe") {
       grounding = en ? "Under 35 words. Use one concrete detail. Leave motives open." : "从细节起笔。不知道的事就留白，别替人下结论。";
     }
-    if (reconsider) {
+    const personalQuestion = !task && !soft && !source && !revision && (en
+      ? /\b(?:when did you last|when was the last time you|have you ever|your childhood)\b/i
+      : /你(?:自己)?(?:上(?:一)?次|最后一次|最近一次|小时候|有没有过|经历过|也曾经)/).test(last.content);
+    if (personalQuestion) {
+      // Speak to the dilemma in the question, without writing an autobiography.
+      last.content = en
+        ? "Reflect on this question: “" + last.content + "”. You have no personal memories. Give a position about the issue, grounded in a hypothetical example. Begin with If. " + focus + " Two short sentences. " + evidenceRule
+        : "请评论这句反问里隐含的观点：「" + last.content + "」。把提问中的动作放进一个假设，第一句以「如果」开始。你没有私人生活或回忆。只谈这个假设中的人。" + focus + "两句口语，合计四十字。" + evidenceRule;
+    } else if (reconsider) {
       const prior = turns.slice(0, -1).map(t => t.content).join("\n");
       const ask = conversationalMove(speaker, en, "reframe");
       last.content = [

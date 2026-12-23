@@ -1,5 +1,6 @@
-import { voices, type Voice } from "@/lib/voice/voices";
+import { castEnabled, voices, type Voice } from "@/lib/voice/voices";
 import { z } from "zod";
+import { localRequest } from "@/lib/local-worker";
 
 export const runtime = "nodejs";
 const request = z.object({
@@ -15,13 +16,16 @@ export async function POST(req: Request) {
   const incoming = request.safeParse(await req.json().catch(() => null));
   if (!incoming.success) return new Response(null, { status: 400 });
   const { voice, text } = incoming.data;
-  const { sid, speed, model } = voices[voice as Voice];
+  const selected = voices[voice as Voice];
+  const { speed, model } = selected;
+  if (selected.model === "zipvoice" && !castEnabled()) return new Response(null, { status: 400 });
+  const speaker = selected.model === "zipvoice" ? { profile: selected.profile } : { sid: selected.sid };
   try {
-    const response = await fetch("http://127.0.0.1:" + port + "/speak", {
+    const response = await localRequest("http://127.0.0.1:" + port + "/speak", {
       method: "POST", redirect: "error", cache: "no-store",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, sid, speed, model }),
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(24000)]),
+      body: JSON.stringify({ text, ...speaker, speed, model }),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(process.env.CAFE_SUPERVISED ? 42000 : 24000)]),
     });
     if (response.ok && response.headers.get("content-type") === "audio/wav") {
       return new Response(response.body, { headers: { "Content-Type": "audio/wav", "Cache-Control": "private, no-store" } });
