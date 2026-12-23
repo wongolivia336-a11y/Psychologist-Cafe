@@ -35,7 +35,9 @@ function services() {
     "--port", env.CAFE_LLAMA_PORT, "--reasoning", "off", "--no-webui", "--log-verbosity", "1"];
   return [
     { name: "chat", port: 18421, path: "/health", command: [bin, ...args, ...(device ? ["--device", device, "-ngl", "99"] : []),
-      ...(!env.CAFE_LLAMA_BIN ? ["--load-mode", "none", "--cache-ram", "0"] : [])],
+      // Preflight already runs a real prompt. Accept requests while the GPU
+      // compiles its first kernels rather than rejecting them during warm-up.
+      ...(!env.CAFE_LLAMA_BIN ? ["--load-mode", "none", "--no-warmup", "--cache-ram", "0"] : [])],
       backup: !env.CAFE_LLAMA_BIN && existsSync(cpu) ? [cpu, ...args] : undefined },
     { name: "voice", port: 18338, path: "/health", command: [python, "scripts/speak.py"] },
     { name: "web", port: 3237, path: "/", command: [process.execPath, "node_modules/next/dist/bin/next", "start", "-H", host, "-p", "3237"] },

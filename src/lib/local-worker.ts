@@ -2,8 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 // A supervised worker may be between processes. Retry only until the response
 // headers arrive. Never replay a partially delivered answer or a remote request.
-export async function localRequest(url: string, init: RequestInit & { signal: AbortSignal }) {
-  const deadline = Date.now() + (process.env.CAFE_SUPERVISED === "1" ? 24000 : 0);
+export async function localRequest(url: string, init: RequestInit & { signal: AbortSignal }, restartMs = 24000) {
+  const deadline = Date.now() + (process.env.CAFE_SUPERVISED === "1" ? restartMs : 0);
   for (let pause = 200; ; pause = Math.min(800, pause * 2)) {
     init.signal.throwIfAborted();
     try {

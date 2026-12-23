@@ -39,12 +39,16 @@ async function openStream(engine: Exclude<Engine, "embedded">, messages: { role:
   };
   const url = remote ? "https://ai-gateway.vercel.sh/v1/chat/completions"
     : `http://127.0.0.1:${llamaPort()}/v1/chat/completions`;
-  const request = remote ? fetch : localRequest;
-  return request(url, {
+  // A cold 4B GPU reload on the demo laptop can take over 25 seconds.
+  // Let it become ready before spending the ordinary generation budget.
+  const boot = !remote && process.env.CAFE_SUPERVISED === "1" ? 50000 : 0;
+  const init = {
     method: "POST", redirect: "error", cache: "no-store", headers,
     body: JSON.stringify({ ...options, messages, stream: true }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(remote ? 25_000 : 48_000)]),
-  }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
+    signal: AbortSignal.any([signal, AbortSignal.timeout(remote ? 25_000 : 48_000 + boot)]),
+  } satisfies RequestInit;
+  return (remote ? fetch(url, init) : localRequest(url, init, boot))
+    .catch(() => { throw new CompletionUnavailable("Connection failed"); });
 }
 
 // The gateway may echo prompts or credentials in error details. Only log
