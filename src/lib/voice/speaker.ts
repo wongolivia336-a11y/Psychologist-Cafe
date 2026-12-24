@@ -24,15 +24,20 @@ export function createSpeaker() {
     window.speechSynthesis?.getVoices();
   }
 
-  function prime(voice: Voice) {
-    if (process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE !== "1" || voices[voice].model !== "zipvoice") return;
-    // Only on a granted call. Play the public greeting while the server
-    // loads the private cast. A preview tap doesn't spend inference time.
-    warming ??= fetch("/api/mandarin", {
+  function warm(path: string) {
+    return fetch(path, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ warm: true }),
       signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(40000)]),
     }).then(response => response.body?.cancel()).catch(() => {});
+  }
+
+  function prime(voice: Voice) {
+    if (warming || process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE !== "1" || voices[voice].model !== "zipvoice") return;
+    // Start both downloads on mic grant. A preview tap only plays a static file.
+    // The greeting and the next audio clip never wait on the chat request.
+    warming = warm("/api/mandarin");
+    void warm("/api/chat");
   }
 
   async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {

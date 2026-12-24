@@ -4,6 +4,7 @@ import { runTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
 import { checkLimit, clientIp } from "@/lib/ratelimit";
 import { provider } from "@/lib/ai/provider";
+import { prepareEmbedded } from "@/lib/ai/embedded";
 import { useJev } from "@/lib/ai/reading";
 
 export const runtime = "nodejs";
@@ -11,7 +12,18 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
-  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null);
+  if (body?.warm === true && Object.keys(body).length === 1) {
+    if (req.headers.get("sec-fetch-site") !== "same-origin") return new Response(null, { status: 403 });
+    if (provider() !== "embedded") return new Response(null, { status: 204 });
+    try {
+      await prepareEmbedded();
+      return new Response(null, { status: 204 });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+  }
+  const parsed = requestSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: "请检查这次发言的内容。" }, { status: 400 });
   const input = parsed.data;
   const persona = getPersona(input.personaId);

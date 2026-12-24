@@ -28,7 +28,7 @@ it("uses five different Mandarin voices only in the local cast, with one greetin
   expect(availableVoices(false).some(id => defaults.includes(id))).toBe(false);
 });
 
-it("uses static greetings and prepares the hosted engine once per active call", async () => {
+it("uses static greetings and warms both hosted engines once per active call", async () => {
   vi.stubEnv("NEXT_PUBLIC_CAFE_HOSTED_VOICE", "1");
   vi.stubGlobal("window", {});
   vi.stubGlobal("AudioContext", class {
@@ -45,7 +45,10 @@ it("uses static greetings and prepares the hosted engine once per active call", 
   speaker.prime("edmund");
   speaker.prime("edmund");
   await speaker.prepare("今天天气真好。", "edmund", signal);
-  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenCalledTimes(4);
+  for (const path of ["/api/chat", "/api/mandarin"]) {
+    expect(request).toHaveBeenCalledWith(path, expect.objectContaining({ body: '{"warm":true}' }));
+  }
   expect(request).toHaveBeenLastCalledWith("/api/mandarin", expect.objectContaining({
     body: JSON.stringify({ voice: "edmund", text: "今天天气真好。" }),
   }));

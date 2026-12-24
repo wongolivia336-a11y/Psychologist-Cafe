@@ -19,8 +19,8 @@ type Events = {
   error: (message: string) => void;
 };
 
-// A single live track for the meter and recognizer. Retire the recognizer for
-// each reply so even late events from the previous turn cannot be transcribed.
+// Keep one live track through playback for hands-free interruption. Ignore
+// callbacks from recognizers retired by mute, fallback or hangup.
 export function createReceiver(events: Events, en = false) {
   const join = (s: string) => en ? s.trim() : s.replace(/\s+/g, "");
   const browser = window as Window & { SpeechRecognition?: Engine; webkitSpeechRecognition?: Engine };

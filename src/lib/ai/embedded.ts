@@ -87,6 +87,17 @@ let loading: ReturnType<typeof load> | undefined;
 let busy = false;
 let retryAt = 0;
 
+// A call and its first question can arrive while the same weights are loading.
+// Share only that promise. No turn, context or generation slot is needed to warm up.
+export async function prepareEmbedded() {
+  if (Date.now() < retryAt) throw Error("busy");
+  return loading ??= load().catch(error => {
+    loading = undefined;
+    retryAt = Date.now() + 60_000;
+    throw error;
+  });
+}
+
 type Message = { role: string; content: string };
 export function chatTemplate(messages: Message[]) {
   return messages.map(({role, content}) =>
@@ -97,14 +108,10 @@ export function chatTemplate(messages: Message[]) {
 // Share immutable weights only. Each conversation has a fresh KV cache.
 // On a busy single-core instance, keep serving the library without a queue.
 export async function* embedded(messages: Message[], signal: AbortSignal, prefix = "", concise = false) {
-  if (busy || Date.now() < retryAt) throw Error("busy");
+  if (busy) throw Error("busy");
   busy = true;
   try {
-    const { lib, model } = await (loading ??= load().catch(error => {
-      loading = undefined;
-      retryAt = Date.now() + 60_000;
-      throw error;
-    }));
+    const { lib, model } = await prepareEmbedded();
     signal.throwIfAborted();
     const prompt = model.tokenize(chatTemplate(messages) + prefix, true);
     if (prompt.length + maxNew > 1024) throw Error("context");
