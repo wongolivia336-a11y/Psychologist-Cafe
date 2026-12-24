@@ -1,4 +1,4 @@
-import { greetingFor, type Voice } from "./voices";
+import { greetingFor, voices, type Voice } from "./voices";
 
 export type Clip = AudioBuffer | null;
 
@@ -7,12 +7,15 @@ export type Clip = AudioBuffer | null;
 export function createSpeaker() {
   let audio: AudioContext | undefined;
   let meter: AnalyserNode | undefined;
-  let fallback = false;
+  let volume: GainNode | undefined;
+  const lifetime = new AbortController();
+  let warming: Promise<void> | undefined;
   try {
     audio = new AudioContext();
     meter = audio.createAnalyser();
     meter.fftSize = 1024;
-    meter.connect(audio.destination);
+    volume = audio.createGain();
+    meter.connect(volume).connect(audio.destination);
     wake();
   } catch { /* Try the system voice if Web Audio is unavailable. */ }
 
@@ -21,22 +24,40 @@ export function createSpeaker() {
     window.speechSynthesis?.getVoices();
   }
 
+  function warm(path: string) {
+    return fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ warm: true }),
+      signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(40000)]),
+    }).then(response => response.body?.cancel()).catch(() => {});
+  }
+
+  function prime(voice: Voice) {
+    if (warming || process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE !== "1" || voices[voice].model !== "zipvoice") return;
+    // Start both downloads on mic grant. A preview tap only plays a static file.
+    // The greeting and the next audio clip never wait on the chat request.
+    warming = warm("/api/mandarin");
+    void warm("/api/chat");
+  }
+
   async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {
-    const welcome = text === greetingFor(voice);
-    if (!audio || (!welcome && fallback)) return null;
+    if (!audio || signal.aborted) return null;
     try {
-      const response = await fetch(welcome ? "/audio/" + voice + ".wav" : "/api/voice", {
+      const cloud = process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE === "1" && voices[voice].model === "zipvoice";
+      const welcome = (cloud || voices[voice].model !== "zipvoice") && text === greetingFor(voice);
+      if (cloud && !welcome && warming) await warming;
+      signal.throwIfAborted();
+      const path = cloud ? "/audio/welcome-" + voice + ".mp3" : "/audio/" + voice + ".wav";
+      const response = await fetch(welcome ? path : cloud ? "/api/mandarin" : "/api/voice", {
         ...(!welcome && {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ voice, text }),
         }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(welcome ? 4000 : 20000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(welcome ? 4000 : voices[voice].model === "zipvoice" ? 44000 : 20000)]),
       });
-      if (!response.ok) {
-        if (response.status === 503) fallback = true;
-        return null;
-      }
+      // Fall back for this phrase only. The local worker can restart mid-call.
+      if (!response.ok) return null;
       const buffer = await audio.decodeAudioData(await response.arrayBuffer());
       if (buffer.duration < .08 || !buffer.getChannelData(0).some(sample => Math.abs(sample) > .001)) return null;
       return buffer;
@@ -87,7 +108,13 @@ export function createSpeaker() {
     return deviceSpeech(text, signal, () => started());
   }
 
-  return { prepare, play, wake, close() { void audio?.close(); } };
+  function duck(active: boolean) {
+    if (!audio || !volume) return;
+    const time = audio.currentTime;
+    volume.gain.cancelScheduledValues(time);
+    volume.gain.setTargetAtTime(active ? .16 : 1, time, active ? .018 : .055);
+  }
+  return { prepare, play, wake, duck, prime, close() { lifetime.abort(); void audio?.close(); } };
 }
 export type Speaker = ReturnType<typeof createSpeaker>;
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectTurn, splitSpeech } from "./turn";
+import { StreamingFilter } from "../safety";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -7,6 +8,18 @@ afterEach(() => {
 });
 
 describe("spoken turns", () => {
+  it("releases a checked opening clause before the rest is generated", () => {
+    const spoken = new StreamingFilter(true);
+    expect(spoken.push("你又在等")).toBe("");
+    const first = spoken.push("消息，连");
+    expect(splitSpeech(first).phrases).toEqual(["你又在等消息，"]);
+    expect(spoken.push("休息都要等吗？")).toBe("连休息都要等吗？");
+    expect(spoken.push("那就加")).toBe("");
+    expect(spoken.push("油，")).toBe("");
+    expect(spoken.violations).toHaveLength(1);
+    const typed = new StreamingFilter();
+    expect(typed.push("你又在等消息，")).toBe("");
+  });
   it("replaces partial results and leaves time for a breath", () => {
     vi.useFakeTimers();
     const preview = vi.fn(), send = vi.fn();

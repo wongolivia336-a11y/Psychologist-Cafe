@@ -20,7 +20,7 @@
 
 ## 自由对话和查证
 
-接入 llama.cpp 或 Claude 后，五个席位共用一个生成模型。每一席都有独立的[思考方式和表达习惯](src/lib/ai/style.ts)。对话允许检索结果为空，索引故障也能继续生成。普通对话和电话偏短，比较或要求深入讨论时可以展开。未配置模型时，服务只提供本地资料和记录查询。
+接入内置 Qwen3、Vercel AI Gateway、llama.cpp 或 Claude 后，五个席位共用一个生成模型。每一席都有独立的[思考方式和表达习惯](src/lib/ai/style.ts)。对话允许检索结果为空，索引故障也能继续生成。普通对话和电话偏短，比较或要求深入讨论时可以展开。未配置模型时，服务只提供本地资料和记录查询。
 
 讲一件小事，然后问「这在哲学里叫什么？」或 “What’s the concept behind that?”，可以从自己的经历学一个概念。问「换个问法呢？」试试改变问题本身。追问「哪本书？」可以对照刚才用过的资料。
 
@@ -37,6 +37,8 @@
 点击知识库的「原著」或 Works 可以按作者、书名和概念检索。[阅读位置和版本链接](src/lib/works.ts) 独立于[英文札记](src/lib/english-notes.ts)。短引按英文版本逐字展示，中文和英文导读均为编辑撰写。出版年份用于定位作品，研讨班按讲授时期标示。德文全文检索仍使用两卷《逻辑研究》的 OCR，章节编号由扫描文本推断。
 
 ## 开发
+
+已准备好本机模型和私人声线的 Windows 演示机可以直接双击 [Start-Cafe.cmd](Start-Cafe.cmd)。它会检查真实问答与五个中文开场音，再打开本机页面。用 [Stop-Cafe.cmd](Stop-Cafe.cmd) 退出。其他电脑请先看[离线演示配置](docs/DEMO.md)。
 
 `npm run speech` 校验并打包 [Vosk 中英文模型](https://alphacephei.com/vosk/models)（vosk-model-small-cn-0.22 和 vosk-model-small-en-us-0.15），首次构建需要联网。Windows 使用系统 tar，Linux 需要 unzip 和 tar。`npm run build` 会自动尝试准备模型，下载失败时仍可使用支持语音识别的浏览器。部署时需 HTTPS 或本机回环地址才可录音。
 
@@ -57,7 +59,9 @@ npm run dev
 
 装好 [uv](https://docs.astral.sh/uv/) 后，用 `npm run cafe` 一起启动网页和本机双语语音，打开 [127.0.0.1:3237](http://127.0.0.1:3237/)。首次启动会下载并校验 [VITS](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html) 和 [Kokoro](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 模型，缓存在 `data/tts`。想单独启动合成服务时运行 `npm run voice`，并给 Next.js 设置 `CAFE_TTS_PORT=18338`。
 
-点「＋」里的「试听声线」为每个席位选声音，试听无需麦克风。点「语音聊」接通后会听到一句问候，等显示「在听」再说话。语音和通话期间键入的文字都会收到语音回复。挂断后可点消息下方的喇叭重听。七种中文声线与三种英文声线各自保存偏好。问候音频随网页提供，动态回复在本机合成。未配置语音服务时，使用设备提供的对应语言朗读。
+点「＋」里的「试听声线」为每个席位选声音，试听无需麦克风。点「语音聊」接通后可以直接开口。对方会按自然停顿分段朗读，播放期间也在听。直接说话会先降低播放音量，识别到新内容后停播并接下一轮。也可以点「打断」或「静音」。在通话期间键入的文字也会收到语音回复。挂断后可点消息下方的喇叭重听。
+
+本机演示和已配置的线上站点提供五款原创中文声线。七种旧中文声线和三种英文声线仍可在本机语音服务中使用。线上未配置的声线、服务忙碌或额度不足时用设备朗读。详见[部署与语音测试](docs/DEMO.md)。
 
 ### 用本机模型生成对话
 
@@ -75,7 +79,9 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 
 | 变量 | 用途 |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | 开启 Claude 对话及照片描述 |
+| `CAFE_BACKEND` | Vercel 默认只查资料。`embedded` 在函数内运行 Qwen3 0.6B，`gateway` 用项目 OIDC 调用 Qwen 3.7 Flash，`anthropic` 显式启用 Claude |
+| `CAFE_RECEIPT_SECRET` | 服务端保存的随机密钥，跨实例验证上轮回答和出处的对应关系 |
+| `ANTHROPIC_API_KEY` | Claude 对话及照片描述的凭证。Gateway 模式下不会调用它 |
 | `CAFE_LLAMA_PORT` | 使用本机 llama.cpp，优先于 Claude 对话 |
 | `CAFE_TTS_PORT` | 本机语音合成端口，默认由 `npm run cafe` 设置为 18338 |
 | `CAFE_MODEL` | 覆盖模型名，Claude 默认使用 `claude-sonnet-4-6` |
@@ -84,6 +90,14 @@ llama-server -m Qwen_Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 --port 18337 -c 614
 | `CAFE_RANKER` | `local` 固定本地排序，`jev` 开启 Jev。无直连密钥时用 [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) 的 `AI_GATEWAY_API_KEY` 或 Vercel OIDC |
 | `VOYAGE_API_KEY` | 可选。建索引和运行时都配置后使用多语言向量与 BM25 融合 |
 | `UPSTASH_REDIS_REST_URL`、`UPSTASH_REDIS_REST_TOKEN` | 跨实例共享请求计数。未配置时只在当前进程计数 |
+
+无密钥部署可在 Production 设置 `CAFE_BACKEND=embedded` 和 `CAFE_RECEIPT_SECRET`。函数首次生成时从 [Unsloth 的 Qwen3 0.6B 仓库](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/tree/50968a4468ef4233ed78cd7c3de230dd1d61a56b) 下载 Q4_K_M 权重，在临时目录校验 SHA-256。约 397 MB 的下载只发生在服务端。每个热实例复用权重，一次生成只占一个 CPU 线程，每轮使用独立上下文。模型忙、超时或没能加载时会显示本地资料。此模式不使用网关或供应商 API，仍消耗托管平台的函数资源。为控制开销，不进行后台保温。
+
+在 Windows x64 或 Linux x64 本机使用同一模式时，另设 `CAFE_GGUF` 指向相同 GGUF 文件的绝对路径。本模式将原著或导读标为延伸阅读。追问出处时，服务器通过上轮签名恢复阅读链接，避免把即兴解读说成原话。
+
+用网关上线前，在 [AI Gateway Budgets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) 为当前项目设置累计预算，选择不重置。在正式环境设置 `CAFE_BACKEND=gateway` 和随机生成的 `CAFE_RECEIPT_SECRET`，重新部署。网关每次最多输出 384 tokens。超限或不可用时回到本地资料，已经开始的回复中断时不会拼接模板。查阅署名出处无需生成。`CAFE_RL_CHAT` 和 `CAFE_DAILY_CHAT` 用于削减突发请求，跨实例共享限流需要 Upstash。
+
+上线后可用 `node --use-env-proxy --import tsx scripts/verify-live.ts https://psychologist-cafe.vercel.app` 复测影片问题。它会按三席分别发送同一句话，再带签名追问出处。会消耗三次生成请求。任一席回退或无法追溯到相应作品，命令就会失败。
 
 `npm run build` 检查编码器后生成 `data/index.json` 再构建 Next.js。Vercel 上的对话和原著查询函数均打包索引。在线对话额度用尽后转为本地检索。默认付费对话限额为每 IP 每十分钟 30 次、全站每天 400 次，识图分别为 10 次与 80 次。单实例计数会随重启重置，覆盖选项见 [.env.example](.env.example)。
 

@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "cafe": "node scripts/cafe.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:build": "cross-env NEXT_PUBLIC_CAFE_CAST=1 NEXT_DIST_DIR=.next-visual-demo NEXT_TELEMETRY_DISABLED=1 next build",
+    "demo:check": "node scripts/demo.mjs check",
+    "demo:stop": "node scripts/demo.mjs stop",
     "voice": "uv run scripts/speak.py",
     "dev": "cross-env NODE_USE_ENV_PROXY=1 next dev",
     "speech": "cross-env NODE_USE_ENV_PROXY=1 node scripts/prepare-speech.mjs",
@@ -36,6 +40,7 @@
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/noto-serif-sc": "^5.3.2",
     "@huggingface/tokenizers": "0.2.0",
+    "@vercel/oidc": "^6.0.3",
     "next": "^15.5.4",
     "onnxruntime-web": "1.31.1",
     "react": "^19.1.0",
@@ -51,5 +56,9 @@
     "tsx": "^4.20.0",
     "typescript": "^5.9.2",
     "vitest": "^3.2.7"
+  },
+  "optionalDependencies": {
+    "@node-llama-cpp/linux-x64": "3.22.4",
+    "@node-llama-cpp/win-x64": "3.22.4"
   }
 }

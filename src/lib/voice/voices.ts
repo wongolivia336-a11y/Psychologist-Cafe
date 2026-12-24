@@ -1,6 +1,15 @@
 import type { GuestId } from "../guests";
+import cast from "./cast.json";
+
+const original = (id: keyof typeof cast) => ({ ...cast[id], model: "zipvoice" as const, profile: id });
+export const castEnabled = () => process.env.NEXT_PUBLIC_CAFE_CAST === "1";
 
 export const voices = {
+  camille: original("camille"),
+  edmund: original("edmund"),
+  jacques: original("jacques"),
+  maurice: original("maurice"),
+  slav: original("slav"),
   linen: { name: "亚麻", model: "vits", sid: 180, speed: 0.92 },
   sage:  { name: "鼠尾草", model: "vits", sid: 57, speed: 0.94 },
   cedar: { name: "雪松", model: "vits", sid: 23, speed: 0.89 },
@@ -19,18 +28,26 @@ export const greeting = "我在听，慢慢说。";
 const seats: Record<GuestId, Voice> = {
   beauvoir: "linen", husserl: "tea", lacan: "cedar", "merleau-ponty": "ink", zizek: "brass", all: "sage",
 };
+const castSeats: Record<GuestId, Voice> = {
+  beauvoir: "camille", husserl: "edmund", lacan: "jacques", "merleau-ponty": "maurice", zizek: "slav", all: "camille",
+};
 
 const english = new Set<Voice>(["maple", "sol", "vale"]);
-export const availableVoices = (en: boolean) => voiceIds.filter(id => english.has(id) === en);
-export const greetingFor = (id: Voice) => english.has(id) ? "Hello, take your time." : greeting;
-const key = (seat: GuestId, en: boolean) => "cafe:voice:" + (en ? "en:" : "") + seat;
+export const availableVoices = (en: boolean) => voiceIds.filter(id =>
+  english.has(id) === en && (voices[id].model !== "zipvoice" || castEnabled()));
+export function greetingFor(id: Voice) {
+  const voice = voices[id];
+  if (voice.model === "zipvoice") return voice.greeting;
+  return english.has(id) ? "Hello, take your time." : greeting;
+}
+const key = (seat: GuestId, en: boolean) => "cafe:voice:" + (en ? "en:" : castEnabled() ? "cast:" : "") + seat;
 
 export function preferredVoice(seat: GuestId, en = false): Voice {
   try {
     const saved = localStorage.getItem(key(seat, en));
     if (saved && availableVoices(en).includes(saved as Voice)) return saved as Voice;
   } catch { /* Private browsing. */ }
-  if (!en) return seats[seat];
+  if (!en) return castEnabled() ? castSeats[seat] : seats[seat];
   return seat === "beauvoir" || seat === "all" ? "maple" : seat === "lacan" || seat === "zizek" ? "sol" : "vale";
 }
 

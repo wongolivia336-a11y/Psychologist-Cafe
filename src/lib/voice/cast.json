@@ -1,0 +1,7 @@
+{
+  "camille": { "name": "左岸", "tone": "清亮 · 笃定", "speed": 0.98, "greeting": "你想从哪件事说起？" },
+  "edmund":  { "name": "橡木", "tone": "沉稳 · 舒缓", "speed": 0.94, "greeting": "慢慢来，刚才你留意到了什么？" },
+  "jacques": { "name": "墨黑", "tone": "低声 · 留白", "speed": 0.94, "greeting": "今天，哪个词一直在你脑子里？" },
+  "maurice": { "name": "雨后", "tone": "温和 · 松弛", "speed": 0.97, "greeting": "坐一会儿吧，你现在在哪儿？" },
+  "slav":    { "name": "浓缩", "tone": "明快 · 俏皮", "speed": 1.01, "greeting": "说说看，今天又有什么新鲜事？" }
+}

@@ -34,7 +34,7 @@ export function turnStyle(persona: Guest, input: TurnInput) {
   const source = /原话|原著|原文|引文|出处|引用|哪本书|source|passage|cit(e|ation)|quot(e|ation)/i.test(question);
   const revisit = /还这么想|还成立吗|改变你的看法|change your (?:mind|answer|reading)/i.test(question);
   const revision = input.messages.length > 1 &&
-    /^(actually[, ]|i meant\b|correction\b|no,|其实是|说错了|不对|更正)/i.test(question.trim());
+    /^(actually[, ]|i meant\b|correction\b|no,|其实(?:是|我(?:在|是|没|只是|已经))|说错了|不对|更正)/i.test(question.trim());
   const concept = asksForConcept(question);
   const naming = !concept && /(?:起|取|想|换|叫)(?:个|一个|什么|个什么|什么样的)?名[字称]?|命名|what (?:would|should|could) .{1,25}call |(?:pick|suggest|give|choose) .{0,24}\bname\b/i.test(question);
   const task = naming || /帮我写|写一|翻译|改写(?!这个问题)|列出|算一下|总结|推荐|直接回答|^(?:hi|hello|hey)\b|^(?:你好|在吗|嗨|谢谢)[呀啊吗！!？?。\s]*$|\b(?:translate|rewrite|summari[sz]e|write me|write a|recommend|list the)\b/i.test(question);

@@ -6,6 +6,7 @@ import { createReader } from "@/lib/voice/reader";
 import { createSpeaker } from "@/lib/voice/speaker";
 import { greetingFor, preferredVoice, rememberVoice, type Voice } from "@/lib/voice/voices";
 import { collectTurn } from "@/lib/voice/turn";
+import { isInterruption, monitorSpeech } from "@/lib/voice/interruption";
 
 type Phase = "connecting" | "loading" | "listening" | "thinking" | "speaking" | "error";
 type View = {
@@ -26,14 +27,15 @@ type View = {
 };
 type Ask = (words: string, spoken: boolean, delta: (chunk: string) => void) => Promise<boolean | undefined>;
 
-function conversation(en: boolean, seat: GuestId, from: number, render: (view: View) => void, ask: Ask, stop: () => void) {
+export function conversation(en: boolean, seat: GuestId, from: number, render: (view: View) => void, ask: Ask, stop: () => void) {
   let view: View = {
     phase: "connecting", from, voice: preferredVoice(seat, en), muted: false,
     pending: false, heard: "", reply: "", phrase: "", error: "", noAudio: false,
   };
   let ended = false;
   let serial = 0;
-  let echo = 0;
+  let echoUntil = 0, recent = "";
+  let stopMonitor: (() => void) | undefined;
   let reader: ReturnType<typeof createReader> | undefined;
   let generating = false;
   const sound = createSpeaker();
@@ -42,54 +44,73 @@ function conversation(en: boolean, seat: GuestId, from: number, render: (view: V
     view = { ...view, ...patch };
     render(view);
   }
-  const turn = collectTurn(heard => update({ heard, pending: true, reply: "", phrase: "", noAudio: false }), text => void send(text, true));
+  const turn = collectTurn(heard => update({ heard, pending: true, reply: "", phrase: "", noAudio: false }), text => void send(text, true), 220);
   const mic = createReceiver({
     ready(meter) {
+      sound.prime(view.voice);
       const first = !view.since;
       update({ meter, since: view.since ?? Date.now() });
       if (first) replay();
       else listen();
     },
     loading() {
+      sound.prime(view.voice);
       turn.clear();
       update({ phase: "loading", heard: "", pending: false });
     },
-    words: turn.update,
+    words(words, final) {
+      if (ended || view.muted || view.phase === "error" || !words.trim()) return;
+      const talking = view.phase === "speaking" || view.phase === "thinking";
+      if (talking || (!view.pending && performance.now() < echoUntil)) {
+        if (!isInterruption(words, final, recent)) return;
+        if (talking) interrupt();
+      }
+      turn.update(words, final);
+    },
     error(error) {
       turn.clear();
-      reader?.stop();
+      cancelReply();
       mic.close();
       update({ phase: "error", pending: false, error, meter: undefined, playback: undefined });
     },
   }, en);
   function listen() {
     if (ended || view.phase === "error") return;
+    stopMonitor?.();
+    stopMonitor = undefined;
+    if (view.phase === "speaking") echoUntil = performance.now() + 650;
     update({ phase: "listening", phrase: "", playback: undefined });
     if (!view.muted) mic.listen();
   }
-  function resume() {
-    // Leave a short gap for loudspeaker echo before resuming recognition.
-    window.clearTimeout(echo);
-    echo = window.setTimeout(listen, 280);
+  function cancelReply() {
+    serial++;
+    reader?.stop();
+    stopMonitor?.();
+    stopMonitor = undefined;
+    if (generating) stop();
+    generating = false;
   }
   function interrupt() {
     if (view.phase !== "speaking" && view.phase !== "thinking") return;
-    serial++;
-    reader?.stop();
-    if (generating) stop();
-    generating = false;
-    resume();
+    cancelReply();
+    listen();
   }
   function newReader() {
-    window.clearTimeout(echo);
-    mic.pause();
     reader?.stop();
+    stopMonitor?.();
+    stopMonitor = undefined;
+    recent = "";
+    if (!view.muted) mic.listen();
     turn.clear();
     update({ phase: "thinking", pending: false, phrase: "", noAudio: false, playback: undefined });
     return reader = createReader(sound, view.voice,
-      (phrase, playback) => update({ phase: "speaking", phrase, playback, device: !playback }),
+      (phrase, playback) => {
+        recent = (view.phrase + phrase).slice(-220);
+        if (!stopMonitor && playback && view.meter && !view.muted) stopMonitor = monitorSpeech(view.meter, sound.duck);
+        update({ phase: "speaking", phrase, playback, device: !playback });
+      },
       () => update({ noAudio: true, phrase: "", playback: undefined, phase: "thinking" }),
-      resume,
+      listen,
     );
   }
   function replay(voice = view.voice) {
@@ -117,7 +138,7 @@ function conversation(en: boolean, seat: GuestId, from: number, render: (view: V
     if (complete) output.append("", true);
     else {
       output.stop();
-      resume();
+      listen();
     }
     return complete;
   }
@@ -131,20 +152,22 @@ function conversation(en: boolean, seat: GuestId, from: number, render: (view: V
     type: (text: string) => send(text, false),
     mute() {
       update({ muted: !view.muted });
-      if (view.phase !== "listening") return;
       if (view.muted) {
+        stopMonitor?.();
+        stopMonitor = undefined;
         turn.clear();
         mic.pause();
         if (view.pending) update({ heard: "", pending: false });
-      } else mic.listen();
+      } else {
+        mic.listen();
+        if (view.meter && view.playback) stopMonitor = monitorSpeech(view.meter, sound.duck);
+      }
     },
     close() {
       ended = true;
-      serial++;
-      window.clearTimeout(echo);
+      cancelReply();
       turn.clear();
       mic.close();
-      reader?.stop();
       sound.close();
     },
   };

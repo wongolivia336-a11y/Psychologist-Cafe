@@ -74,7 +74,7 @@ export default function ArtDirectionControl({ rain }: { rain: React.ReactNode })
       {choices("motion", t("动态效果", "Motion"), [["system", t("跟随系统", "Auto")], ["reduced", t("减少", "Less")], ["full", t("完整", "Full")]])}
       <details className="privacy">
         <summary>{t("关于数据与隐私", "Data and privacy")}</summary>
-        <p>{t("对话和草稿暂存在当前标签页，点「新对话」清除。手记留在本机，可随时删除。", "Chats and drafts stay in this tab. Start a new chat to clear them. Notes stay on this device until you delete them.")}</p>
+        <p>{t("对话和草稿保存在当前标签页，手记保存在本机。发送时，最近对话和相关手记可能发给在线模型生成回复。", "Chats and drafts are saved in this tab, notes on this device. When you send a message, recent turns and relevant notes may be sent to an online model.")}</p>
         <p>{t("通话会在你停顿后自动发送转写文字，听写只填写草稿。语音由本机模型或浏览器的语音服务识别，浏览器可能联网。咖啡馆不接收录音。", "Calls send text after a pause. Dictation fills your draft. Recognition uses a local model or your browser’s speech service, which may go online. The café receives no recordings.")}</p>
         <p>{t("发送时，服务器会收到消息、近期上下文和你带上的手记。选取照片后会将缩小的图片发给服务器。可选的 Claude 和 Voyage 分别用于回答和检索。", "The server receives your message, recent context and selected notes. Picking a photo sends a small copy. Optional services include Claude for replies and Voyage for retrieval.")}</p>
       </details>
