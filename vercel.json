@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/mandarin.py": {
+      "includeFiles": "{scripts/cast.py,scripts/voice_assets.py,src/lib/voice/cast.json}",
+      "maxDuration": 90
+    }
+  }
+}

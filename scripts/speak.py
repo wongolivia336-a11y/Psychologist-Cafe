@@ -3,27 +3,20 @@
 # dependencies = ["sherpa-onnx==2.0.4", "numpy==2.4.6"]
 # ///
 """Loopback-only Chinese and English voice worker. No recording or transcript storage."""
-import hashlib
-import io
 import json
 import os
-import shutil
 import sys
-import tarfile
-import tempfile
 import threading
-import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.request import urlopen
 
 if __name__ == "__main__" and sys.argv[1:] == ["--python-path"]:
     print(sys.executable)
     sys.exit()
 
-import numpy as np
 import sherpa_onnx as sherpa
-from cast import Cast, MODEL, PROFILES, VOCODER
+from cast import Cast, PROFILES, render
+from voice_assets import prepare, prepare_cast
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "tts"
 PACKS = {
@@ -32,27 +25,9 @@ PACKS = {
 }
 
 
-def prepare(name, checksum):
-    url = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{name}.tar.bz2"
-    if (ROOT / name / "tokens.txt").exists():
-        return
-    ROOT.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
-        path = Path(temp) / "voice.tar.bz2"
-        print(f"Downloading {name}", flush=True)
-        with urlopen(url, timeout=150) as response, path.open("wb") as file:
-            shutil.copyfileobj(response, file)
-        with path.open("rb") as file:
-            if hashlib.file_digest(file, "sha256").hexdigest() != checksum:
-                raise ValueError(f"{name} archive checksum mismatch")
-        with tarfile.open(path) as archive:
-            archive.extractall(temp, filter="data")
-        (Path(temp) / name).rename(ROOT / name)
-
-
 def load(kind):
     name, checksum = PACKS[kind]
-    prepare(name, checksum)
+    prepare(ROOT, name, checksum)
     root = ROOT / name
     if kind == "vits":
         vits = sherpa.OfflineTtsVitsModelConfig(
@@ -77,37 +52,6 @@ def load(kind):
         rule_fsts=rules,
     )
     return sherpa.OfflineTts(config)
-
-
-def prepare_cast():
-    prepare(MODEL, "77219c8b40f4ee8d73a7f902305ff6c1128ef9b54461c41b4ca6ed890b6c2803")
-    if (ROOT / VOCODER).exists():
-        return
-    url = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/{VOCODER}"
-    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
-        path = Path(temp) / VOCODER
-        with urlopen(url, timeout=150) as response, path.open("wb") as file:
-            shutil.copyfileobj(response, file)
-        with path.open("rb") as file:
-            if hashlib.file_digest(file, "sha256").hexdigest() != "bcb3b970e384161c4d634f0bb9e999ff1c471b34c9bc0b1049a5014065ed3cc0":
-                raise ValueError("Vocoder checksum mismatch")
-        path.rename(ROOT / VOCODER)
-
-
-def render(audio, pause=0.12):
-    samples = np.asarray(audio.samples, dtype=np.float32)
-    peak = np.max(np.abs(samples), initial=0)
-    if not np.isfinite(peak) or peak < 0.001:
-        raise ValueError("Empty audio")
-    # Match levels between speakers without amplifying quiet pauses.
-    rms = np.sqrt(np.mean(samples ** 2))
-    gain = min(0.93 / peak, 0.13 / rms)
-    output = io.BytesIO()
-    with wave.open(output, "wb") as wav:
-        wav.setparams((1, 2, audio.sample_rate, 0, "NONE", ""))
-        wav.writeframes((samples * (32767 * gain)).astype("<i2").tobytes())
-        wav.writeframes(bytes(round(audio.sample_rate * pause) * 2))
-    return output.getvalue()
 
 
 def synthesize(data):
@@ -179,8 +123,8 @@ if __name__ == "__main__":
     cast, greetings = None, {}
     inference = threading.Lock()
     if os.environ.get("NEXT_PUBLIC_CAFE_CAST") == "1":
-        prepare_cast()
-        cast = Cast(ROOT)
+        prepare_cast(ROOT)
+        cast = Cast.local(ROOT)
     # Allow the demo to keep the model in GPU memory and leave more RAM
     # for local recognition. Only load legacy voices if someone chooses one.
     engines = {} if cast else {kind: load(kind) for kind in PACKS}

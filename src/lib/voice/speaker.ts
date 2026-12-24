@@ -24,7 +24,8 @@ export function createSpeaker() {
     const welcome = voices[voice].model !== "zipvoice" && text === greetingFor(voice);
     if (!audio || signal.aborted) return null;
     try {
-      const response = await fetch(welcome ? "/audio/" + voice + ".wav" : "/api/voice", {
+      const cloud = process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE === "1" && voices[voice].model === "zipvoice";
+      const response = await fetch(welcome ? "/audio/" + voice + ".wav" : cloud ? "/api/mandarin" : "/api/voice", {
         ...(!welcome && {
           method: "POST",
           headers: { "Content-Type": "application/json" },
