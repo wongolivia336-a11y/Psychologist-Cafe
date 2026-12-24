@@ -63,8 +63,10 @@ def load():
 
 def synthesize(voice, text, client):
     global engine, retry_at
-    profile = PROFILES[voice]
-    opening = text == profile["greeting"]
+    warming = voice is None
+    if warming and engine is not None:
+        return 204, b""
+    opening = not warming and text == PROFILES[voice]["greeting"]
     if opening and voice in openings:
         return 200, openings[voice]
     if time.monotonic() < retry_at or not lock.acquire(timeout=1.5):
@@ -79,7 +81,9 @@ def synthesize(voice, text, client):
                 retry_at = time.monotonic() + 60
                 print("Speech setup failed", type(error).__name__, getattr(error, "code", ""), flush=True)
                 return 503, b""
-        wav = render(engine.generate(text, voice, profile["speed"]), 0.04 if text.endswith(("，", "、")) else 0.10)
+        if warming:
+            return 204, b""
+        wav = render(engine.generate(text, voice, PROFILES[voice]["speed"]), 0.04 if text.endswith(("，", "、")) else 0.10)
         if opening:
             openings[voice] = wav
         return 200, wav
@@ -117,6 +121,8 @@ class handler(BaseHTTPRequestHandler):
             if not 0 < length <= 2048:
                 return self.reply(413)
             data = json.loads(self.rfile.read(length))
+            if data == {"warm": True}:
+                return self.reply(*synthesize(None, None, "warm"))
             if not isinstance(data, dict) or set(data) != {"voice", "text"}:
                 return self.reply(400)
             voice, text = data["voice"], data["text"]

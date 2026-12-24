@@ -47,12 +47,14 @@ export function conversation(en: boolean, seat: GuestId, from: number, render: (
   const turn = collectTurn(heard => update({ heard, pending: true, reply: "", phrase: "", noAudio: false }), text => void send(text, true), 220);
   const mic = createReceiver({
     ready(meter) {
+      sound.prime(view.voice);
       const first = !view.since;
       update({ meter, since: view.since ?? Date.now() });
       if (first) replay();
       else listen();
     },
     loading() {
+      sound.prime(view.voice);
       turn.clear();
       update({ phase: "loading", heard: "", pending: false });
     },

@@ -50,7 +50,7 @@ it("interrupts streamed speech and its lookahead, preserves the first words and 
   }));
   vi.mocked(createSpeaker).mockReturnValue({
     prepare: async (_text, _voice, signal) => { pending.push(signal); return null; },
-    play, wake: vi.fn(), close: vi.fn(), duck: vi.fn(),
+    play, wake: vi.fn(), close: vi.fn(), duck: vi.fn(), prime: vi.fn(),
   });
   const ask = vi.fn((_words: string, _spoken: boolean, _stream: (words: string) => void) => new Promise<boolean>(() => {}));
   const render = vi.fn();

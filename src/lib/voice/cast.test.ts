@@ -28,7 +28,31 @@ it("uses five different Mandarin voices only in the local cast, with one greetin
   expect(availableVoices(false).some(id => defaults.includes(id))).toBe(false);
 });
 
+it("uses static greetings and prepares the hosted engine once per active call", async () => {
+  vi.stubEnv("NEXT_PUBLIC_CAFE_HOSTED_VOICE", "1");
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("AudioContext", class {
+    createAnalyser() { return { connect: vi.fn() }; }
+    async decodeAudioData() { return { duration: 1, getChannelData: () => [.1] }; }
+  });
+  const request = vi.fn(async () => new Response("data"));
+  vi.stubGlobal("fetch", request);
+  const speaker = createSpeaker();
+  const signal = new AbortController().signal;
+  await speaker.prepare(greetingFor("edmund"), "edmund", signal);
+  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledWith("/audio/welcome-edmund.mp3", expect.anything());
+  speaker.prime("edmund");
+  speaker.prime("edmund");
+  await speaker.prepare("今天天气真好。", "edmund", signal);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenLastCalledWith("/api/mandarin", expect.objectContaining({
+    body: JSON.stringify({ voice: "edmund", text: "今天天气真好。" }),
+  }));
+});
+
 it("returns to the selected voice after one failed phrase without starting a new call", async () => {
+  vi.stubEnv("NEXT_PUBLIC_CAFE_HOSTED_VOICE", "");
   const decoded = { duration: 2, getChannelData: () => new Float32Array([.1]) };
   vi.stubGlobal("window", {});
   vi.stubGlobal("AudioContext", class {

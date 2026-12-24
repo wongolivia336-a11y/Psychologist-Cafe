@@ -8,6 +8,8 @@ export function createSpeaker() {
   let audio: AudioContext | undefined;
   let meter: AnalyserNode | undefined;
   let volume: GainNode | undefined;
+  const lifetime = new AbortController();
+  let warming: Promise<void> | undefined;
   try {
     audio = new AudioContext();
     meter = audio.createAnalyser();
@@ -22,12 +24,26 @@ export function createSpeaker() {
     window.speechSynthesis?.getVoices();
   }
 
+  function prime(voice: Voice) {
+    if (process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE !== "1" || voices[voice].model !== "zipvoice") return;
+    // Only on a granted call. Play the public greeting while the server
+    // loads the private cast. A preview tap doesn't spend inference time.
+    warming ??= fetch("/api/mandarin", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ warm: true }),
+      signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(40000)]),
+    }).then(response => response.body?.cancel()).catch(() => {});
+  }
+
   async function prepare(text: string, voice: Voice, signal: AbortSignal): Promise<Clip> {
-    const welcome = voices[voice].model !== "zipvoice" && text === greetingFor(voice);
     if (!audio || signal.aborted) return null;
     try {
       const cloud = process.env.NEXT_PUBLIC_CAFE_HOSTED_VOICE === "1" && voices[voice].model === "zipvoice";
-      const response = await fetch(welcome ? "/audio/" + voice + ".wav" : cloud ? "/api/mandarin" : "/api/voice", {
+      const welcome = (cloud || voices[voice].model !== "zipvoice") && text === greetingFor(voice);
+      if (cloud && !welcome && warming) await warming;
+      signal.throwIfAborted();
+      const path = cloud ? "/audio/welcome-" + voice + ".mp3" : "/audio/" + voice + ".wav";
+      const response = await fetch(welcome ? path : cloud ? "/api/mandarin" : "/api/voice", {
         ...(!welcome && {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -93,7 +109,7 @@ export function createSpeaker() {
     volume.gain.cancelScheduledValues(time);
     volume.gain.setTargetAtTime(active ? .16 : 1, time, active ? .018 : .055);
   }
-  return { prepare, play, wake, duck, close() { void audio?.close(); } };
+  return { prepare, play, wake, duck, prime, close() { lifetime.abort(); void audio?.close(); } };
 }
 export type Speaker = ReturnType<typeof createSpeaker>;
 
