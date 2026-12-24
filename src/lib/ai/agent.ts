@@ -78,7 +78,7 @@ export async function runTurn(
     emit({ event: "done", data: { mode: "local", receipt } });
     return;
   }
-  let filter = new StreamingFilter();
+  let filter = new StreamingFilter(input.voice);
   let sent = "";
   const publish = (text: string) => {
     if (!text || signal.aborted) return;
@@ -100,7 +100,7 @@ export async function runTurn(
       // Never splice a local ending onto a partial model reply.
       if (sent || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
       console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.message);
-      filter = new StreamingFilter();
+      filter = new StreamingFilter(input.voice);
       mode = "fallback";
     }
   }

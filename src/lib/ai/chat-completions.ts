@@ -206,8 +206,8 @@ export async function composeChat(
   const last = turns.at(-1)!;
   if (!scene) {
     const deep = !input.voice && (compare || elaborate);
-    const length = input.voice && !task ? (en ? "Two spoken sentences, at most 32 words" :
-      "最多一个反问，四十个字以内，用两句话") :
+    const length = input.voice && !task ? (en ? "Open with a short clause and a pause. Two spoken sentences, at most 32 words" :
+      "第一小句用六到十个字说出一个具体观察，接一个自然停顿。最多一个反问，四十个字以内，用两句话") :
       task && !input.voice ? (en ? "Reply" : "") :
       deep ? (en ? "Two short paragraphs" : "用两小段展开") : (en ? "Two sentences" : "用两句话");
     const evidenceRule = reference.length

@@ -53,6 +53,7 @@ export function MiniCall({ call }: { call: Call }) {
       <Timer since={call.since}/>
       <span>{preview || status(call, t)}</span>
     </button>
+    {(call.phase === "speaking" || call.phase === "thinking") && <Mute call={call}/>}
     {call.phase === "speaking" || call.phase === "thinking"
       ? <button onClick={call.interrupt} aria-label={t("打断回复", "Interrupt reply")}><Icon name="stop"/></button>
       : call.noAudio ? <button onClick={() => call.replay()} aria-label={t("重试播放", "Try audio again")}><Icon name="speaker"/></button> : <Mute call={call}/>}
@@ -139,6 +140,7 @@ export function CallView({ call, lines, guest, keyboard, error }: {
               {availableVoices(en).map(id => <option key={id} value={id}>{voices[id].name}{voices[id].model === "kokoro" && t(" · 细腻", " · Soft")}</option>)}
             </select>
           </label>
+          {speaking && <Mute call={call}/>}
           {!speaking && (call.pending ?
             <button onClick={call.submit}><Icon name="send" size={15}/>{t("说完了", "Send")}</button> :
             <button onClick={() => call.replay()}><Icon name="reload" size={14}/>{call.reply || call.noAudio ? t("重播", "Replay") : t("试听", "Listen")}</button>)}

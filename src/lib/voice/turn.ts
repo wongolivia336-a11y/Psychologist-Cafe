@@ -1,5 +1,5 @@
 // Hold a short pause after a final fragment, so a breath needn't start a new turn.
-export function collectTurn(preview: (text: string) => void, commit: (text: string) => void) {
+export function collectTurn(preview: (text: string) => void, commit: (text: string) => void, pauseMs = 520) {
   function join(a: string, b: string) {
     return /[a-z0-9.,!?]$/i.test(a) && /^[a-z0-9]/i.test(b) ? a + " " + b : a + b;
   }
@@ -22,7 +22,7 @@ export function collectTurn(preview: (text: string) => void, commit: (text: stri
     } else interim = fragment;
     clearTimeout(timer);
     preview(join(final, interim));
-    if (complete) timer = setTimeout(flush, 520);
+    if (complete) timer = setTimeout(flush, pauseMs);
   }
   return { update, clear, flush };
 }
@@ -31,10 +31,11 @@ export function collectTurn(preview: (text: string) => void, commit: (text: stri
 export function splitSpeech(text: string, done = false, first = true) {
   const parts: string[] = [];
   let offset = 0;
-  for (const match of text.matchAll(/[。！？!?；\n]+[”」』）]?|[.,](?=\s)|[，、：]/g)) {
+  for (const match of text.matchAll(/[。！？!?；\n]+[”」』）]?|[.,;](?=\s)|[，、：]/g)) {
     const end = match.index! + match[0].length;
     // Let the first natural pause start audio while the rest is synthesized.
-    const threshold = first && parts.length === 0 && match[0] === "，" ? 9 : 20;
+    const opening = first && parts.length === 0;
+    const threshold = match[0] === "," ? (opening ? 14 : 36) : (opening ? 7 : 14);
     if (/[,，、：]/.test(match[0]) && end - offset < threshold) continue;
     parts.push(text.slice(offset, end));
     offset = end;

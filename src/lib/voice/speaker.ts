@@ -7,11 +7,13 @@ export type Clip = AudioBuffer | null;
 export function createSpeaker() {
   let audio: AudioContext | undefined;
   let meter: AnalyserNode | undefined;
+  let volume: GainNode | undefined;
   try {
     audio = new AudioContext();
     meter = audio.createAnalyser();
     meter.fftSize = 1024;
-    meter.connect(audio.destination);
+    volume = audio.createGain();
+    meter.connect(volume).connect(audio.destination);
     wake();
   } catch { /* Try the system voice if Web Audio is unavailable. */ }
 
@@ -85,7 +87,13 @@ export function createSpeaker() {
     return deviceSpeech(text, signal, () => started());
   }
 
-  return { prepare, play, wake, close() { void audio?.close(); } };
+  function duck(active: boolean) {
+    if (!audio || !volume) return;
+    const time = audio.currentTime;
+    volume.gain.cancelScheduledValues(time);
+    volume.gain.setTargetAtTime(active ? .16 : 1, time, active ? .018 : .055);
+  }
+  return { prepare, play, wake, duck, close() { void audio?.close(); } };
 }
 export type Speaker = ReturnType<typeof createSpeaker>;
 

@@ -1,10 +1,10 @@
 import { splitSpeech } from "./turn";
 import type { Speaker, Clip } from "./speaker";
-import type { Voice } from "./voices";
+import { greetingFor, type Voice } from "./voices";
 
 // One current phrase, one look-ahead. A new turn never inherits an old clip.
 export function createReader(
-  output: Speaker, voice: Voice, onPhrase: (words: string, meter?: AnalyserNode) => void,
+  output: Pick<Speaker, "prepare" | "play">, voice: Voice, onPhrase: (words: string, meter?: AnalyserNode) => void,
   silent: () => void, drained: () => void,
 ) {
   const controller = new AbortController();
@@ -50,7 +50,8 @@ export function createReader(
         if (done) drained();
         return;
       }
-      const split = splitSpeech(tail + chunk, done, first);
+      const split = first && done && !tail && chunk === greetingFor(voice)
+        ? { phrases: [chunk], tail: "" } : splitSpeech(tail + chunk, done, first);
       if (split.phrases.length) first = false;
       queue.push(...split.phrases);
       tail = split.tail;

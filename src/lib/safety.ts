@@ -121,10 +121,10 @@ export function findBanned(text: string): { term: string; why: string }[] {
 
 /**
  * 流式禁语过滤器。
- * 攒够一个完整句子才检查、才放行——这样既能真正拦下违规句，
- * 又不至于把整段回复憋到最后一次性吐出来。
+ * 文字按句检查。电话在自然停顿处检查，跨 token 的词仍按完整分句处理。
  */
 export class StreamingFilter {
+  constructor(private readonly spoken = false) {}
   private buf = "";
   private blocked: { term: string; why: string }[] = [];
 
@@ -134,7 +134,9 @@ export class StreamingFilter {
     let out = "";
 
     // 句末标点或换行处切句
-    const re = /[\s\S]*?(?:[。！？!?\n…]+|\.(?=\s))/g;
+    const re = this.spoken
+      ? /[\s\S]*?(?:[。！？!?\n…，；：]+|[.,;](?=\s))/g
+      : /[\s\S]*?(?:[。！？!?\n…]+|\.(?=\s))/g;
     let m: RegExpExecArray | null;
     let consumed = 0;
 
