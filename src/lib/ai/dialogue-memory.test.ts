@@ -30,6 +30,22 @@ describe("episode memory", () => {
     expect(history(seat,input).slice(0,2)).toEqual([original,revision]);
     expect(memoryLookup(seat.id,input)).toBeUndefined();
   });
+  it.each(["那天是星期几，摆摊是哪一天？", "你还记得我先前说摆摊是哪一天吗？", "Which day did I work?"])(
+    "passes just the story across seats after a source check and factual recall · %s", q => {
+      const lines = [original, reply("我以为你会回去。"), revision, reply("那样周日就空了。"),
+        user("那句是原话吗？"), { ...reply("是解读。"), mode: "local" },
+        user(q), { ...reply("周六。"), mode: "memory" }]
+        .map(line => ({ ...line, view: seat.id }));
+      expect(tableHistory(lines, "lacan", "那你呢？")).toEqual([original, revision]);
+      expect(tableHistory(lines, "lacan", "换个话题")).toEqual([]);
+    });
+  it("does not cross a notebook lookup or a fresh topic even if phrased as a detail question", () => {
+    for (const q of ["手记里说的是哪一天？", "换个话题，钥匙在哪里？", "Where did I keep my notes?"]) {
+      const lines = [original, user(q), { ...reply("周六。"), mode: "memory" }]
+        .map(line => ({ ...line, view: seat.id }));
+      expect(tableHistory(lines, "lacan", "那你呢？")).toEqual([]);
+    }
+  });
   it("passes additions and revisions on an explicit hand-off, omitting the guest's gloss", () => {
     const lines = [original,reply("你大概很想退休。"),revision,detail,user("你说的这句话是哪本书里的？")]
       .map(line => ({...line,view:seat.id}));

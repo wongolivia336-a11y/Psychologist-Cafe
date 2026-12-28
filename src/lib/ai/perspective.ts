@@ -100,18 +100,29 @@ export function tableHistory(lines: TableLine[], seat: GuestId, question: string
 
   // Cross seats only on an explicit hand-off. A new independent discussion
   // on an intervening seat supersedes any earlier one.
+  const lookups = new Set<TableLine>();
   let begin = start;
   while (begin > 0) {
     const { role, content, mode } = lines[begin - 1];
     if (mode === "crisis" || mode === "quiet" || mode === "gentle") break;
     if (mode === "memory") {
-      const request = lines[begin - 2]?.content ?? "";
-      if (!isCorrection(request) && !refersToFacts(request)) break;
+      // A successful detail lookup may use a short question without a
+      // "remember" prefix. Skip that exchange, including the local answer.
+      // Keep explicit corrections, never bridge a private note or a reset.
+      const request = lines[begin - 2];
+      if (!request || request.role !== "user" || request.view !== lines[begin - 1].view ||
+        changesTopic(request.content) || /手记|记住|notebook|my notes/i.test(request.content)) break;
+      if (!isCorrection(request.content)) {
+        if (!refersToFacts(request.content) && !detailQuestion(request.content)) break;
+        lookups.add(request);
+        begin -= 2;
+        continue;
+      }
     }
     if (role === "user" && /手记|记住|记得|remember|notebook|my notes/i.test(content)) break;
     begin--;
     if (role === "user" && changesTopic(content)) break;
   }
-  const scene = sceneTurns(lines.slice(begin, start));
+  const scene = sceneTurns(lines.slice(begin, start).filter(m => !lookups.has(m)));
   return [...scene.map(({role, content}) => ({role, content})), ...same];
 }
