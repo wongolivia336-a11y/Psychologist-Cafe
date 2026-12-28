@@ -1,3 +1,4 @@
+import { deepSeekModel, deepSeekUsage, maxOutput, type DeepSeekMeter } from "./deepseek";
 import { compactHistory, excerpt, speakerRecord } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
@@ -20,11 +21,24 @@ const delta = z.object({ choices: z.array(z.object({
 export class CompletionUnavailable extends Error {}
 
 const gatewayModel = "alibaba/qwen3.7-flash";
-type Engine = "gateway" | "llama.cpp" | "embedded";
+type Engine = "deepseek" | "gateway" | "llama.cpp" | "embedded";
 
-async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal) {
+async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal, meter?: DeepSeekMeter) {
   const remote = engine === "gateway";
   const headers = new Headers({ "Content-Type": "application/json" });
+  if (engine === "deepseek") {
+    const key = process.env.DEEPSEEK_API_KEY?.trim();
+    if (!key) throw new CompletionUnavailable("DeepSeek is not configured");
+    const model = deepSeekModel();
+    const body = JSON.stringify({ model, messages, stream: true, stream_options: {include_usage:true},
+      max_tokens: maxOutput, thinking: {type:"disabled"} });
+    meter?.reserve(model, Buffer.byteLength(body), maxOutput);
+    headers.set("Authorization", "Bearer " + key);
+    return fetch("https://api.deepseek.com/chat/completions", {
+      method:"POST", redirect:"error", cache:"no-store", headers, body,
+      signal:AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
+    }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
+  }
   if (remote) {
     // Only deployment credentials participate in the project's Gateway budget.
     const token = await getVercelOidcToken().catch(() => null);
@@ -72,7 +86,7 @@ async function failure(response: Response) {
   return new CompletionUnavailable(status + " " + reason);
 }
 
-async function* completion(response: Response, signal: AbortSignal) {
+async function* completion(response: Response, signal: AbortSignal, meter?: DeepSeekMeter) {
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -87,7 +101,11 @@ async function* completion(response: Response, signal: AbortSignal) {
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
         if (data === "[DONE]") return;
-        const choice = delta.parse(JSON.parse(data)).choices[0];
+        const frame = JSON.parse(data);
+        if (meter && frame.usage) {
+          meter.settle(deepSeekModel(), deepSeekUsage.parse(frame.usage), String(frame.model || ""));
+        }
+        const choice = delta.parse(frame).choices[0];
         if (!choice) continue; // Usage-only frames have no choices.
         if (choice.finish_reason && choice.finish_reason !== "stop") throw new CompletionUnavailable("Incomplete answer");
         if (choice.delta.content) yield choice.delta.content;
@@ -117,7 +135,7 @@ async function* smallModel(messages: {role: string; content: string}[], signal: 
 export async function composeChat(
   engine: Engine,
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
-  signal: AbortSignal, onText: (text: string) => void,
+  signal: AbortSignal, onText: (text: string) => void, meter?: DeepSeekMeter,
 ) {
   const { speaker, compare, elaborate, task, move, correction, question } = turnStyle(persona, input);
   const en = input.language === "en";
@@ -176,7 +194,7 @@ export async function composeChat(
   // A small model tends to treat its own guesses about another person as
   // confirmations. For a fresh assessment, reason from the account alone.
   // Keep the reply in context when the person is reacting to our words.
-  const reassess = interpersonal && engine === "llama.cpp" && turns.length > 0 && move === "observe"
+  const reassess = interpersonal && (engine === "llama.cpp" || engine === "deepseek") && turns.length > 0 && move === "observe"
     && !reference.length && !input.voice && !elaborate && !en && !isFollowUp(question) && question.length >= 12
     && !/你说|你刚|刚才你|你的|那句|你指|你认为|你觉得|同意|反驳|这句话|什么意思|举例|继续|为什么|改口/.test(question);
   const messages = lesson ? [
@@ -198,7 +216,7 @@ export async function composeChat(
     ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
   ];
   const output = engine === "embedded" ? smallModel(messages, signal, "", !task && !compare && !elaborate)
-    : completion(await openStream(engine, messages, signal), signal);
+    : completion(await openStream(engine, messages, signal, meter), signal, engine === "deepseek" ? meter : undefined);
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
   const refs = new Set<string>();

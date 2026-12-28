@@ -1,8 +1,9 @@
+import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { requestSchema } from "@/lib/ai/contract";
 import { runTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
-import { checkLimit, clientIp } from "@/lib/ratelimit";
+import { checkLimit, clientIp, limitResponse } from "@/lib/ratelimit";
 import { provider } from "@/lib/ai/provider";
 import { prepareEmbedded } from "@/lib/ai/embedded";
 import { useJev } from "@/lib/ai/reading";
@@ -11,7 +12,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+// Private server-to-server access only. Never ship either secret to the browser.
+function privateAccess(req: NextRequest) {
+  const token = process.env.CAFE_DEEPSEEK_ACCESS_TOKEN?.trim();
+  if (!token || token.length < 32 || token === process.env.DEEPSEEK_API_KEY?.trim()) return false;
+  const expected = Buffer.from("Bearer " + token);
+  const actual = Buffer.from(req.headers.get("authorization") ?? "");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export async function POST(req: NextRequest) {
+  const engine = provider();
+  if (engine === "deepseek" && !privateAccess(req)) {
+    return Response.json({ error: "仅限授权访问。" }, { status: 403 });
+  }
   const body = await req.json().catch(() => null);
   if (body?.warm === true && Object.keys(body).length === 1) {
     if (req.headers.get("sec-fetch-site") !== "same-origin") return new Response(null, { status: 403 });
@@ -29,9 +43,12 @@ export async function POST(req: NextRequest) {
   const persona = getPersona(input.personaId);
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
-  const engine = provider();
+  if (engine === "deepseek") {
+    const limit = await checkLimit("deepseek", clientIp(req.headers));
+    if (!limit.ok) return limitResponse(limit);
+  }
   const paid = (engine && engine !== "llama.cpp") || process.env.VOYAGE_API_KEY || useJev();
-  const allowRemote = async () => !paid || (await checkLimit("chat", clientIp(req.headers))).ok;
+  const allowRemote = async () => engine === "deepseek" || !paid || (await checkLimit("chat", clientIp(req.headers))).ok;
 
   const cancel = new AbortController();
   const signal = AbortSignal.any([req.signal, cancel.signal]);

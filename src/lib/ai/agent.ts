@@ -1,3 +1,4 @@
+import type { DeepSeekMeter } from "./deepseek";
 import { signReply, verifiedReadings } from "./history";
 import { changesTopic, asksPerspective } from "./perspective";
 import { APIError } from "@anthropic-ai/sdk";
@@ -26,8 +27,8 @@ export function routeTurn(input: TurnInput) {
 
 export async function runTurn(
   persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit,
-  { route = routeTurn(input), localOnly = false, allowRemote }: {
-    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>;
+  { route = routeTurn(input), localOnly = false, allowRemote, meter }: {
+    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>; meter?: DeepSeekMeter;
   } = {},
 ) {
   signal.throwIfAborted();
@@ -118,7 +119,7 @@ export async function runTurn(
       const stream = (delta: string) => publish(filter.push(delta));
       refs = engine === "anthropic"
         ? await compose(persona, input, sources, soft, signal, stream)
-        : await composeChat(engine, persona, input, sources, soft, signal, stream);
+        : await composeChat(engine, persona, input, sources, soft, signal, stream, meter);
       mode = "live";
     } catch (error) {
       signal.throwIfAborted();

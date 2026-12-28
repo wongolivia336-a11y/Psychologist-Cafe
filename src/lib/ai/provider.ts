@@ -18,6 +18,7 @@ export function provider() {
   // provider key must never act as a paid fallback when the budget runs out.
   const backend = process.env.CAFE_BACKEND;
   if (backend === "embedded") return "embedded";
+  if (backend === "deepseek") return process.env.DEEPSEEK_API_KEY?.trim() ? "deepseek" : undefined;
   if (backend === "gateway") return "gateway";
   if (backend && backend !== "anthropic") return;
   if (process.env.VERCEL && backend !== "anthropic") return;
