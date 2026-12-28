@@ -25,7 +25,9 @@ export function factsOnly(text: string) {
 }
 
 export function detailQuestion(text: string) {
-  if (/为什么|怎么看|怎么理解|解释|分析|为何|why\b|explain|interpret/i.test(text)) return false;
+  // "If someday …" and requests to challenge an interpretation are
+  // invitations to think together, even when they contain a date word.
+  if (/为什么|怎么看|怎么理解|解释|分析|为何|反驳|难道|假如|假设|要是|如果|why\b|explain|interpret|\b(?:what if|suppose|challenge|argue)\b/i.test(text)) return false;
   return /(?:什么|啥|哪种|哪个)颜色|什么色|啥色|颜色(?:是|和位置|呢)|位置呢|在哪(?:了|呢|[？?]|$)|哪儿|哪里|在何处|什么地方|什么位置|哪个地方|哪[一]?天|哪[一]?年|叫什么|多[长久]|几[天年月]|什么时候|\b(?:what|which) colou?r\b|\bwhere (?:did i|was (?:it|my|the)|is my)|\bhow long (?:have i|did i)/i.test(text);
 }
 

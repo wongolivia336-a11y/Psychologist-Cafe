@@ -63,6 +63,35 @@ const methods: Record<Guest["id"], Method> = {
   },
 };
 
+// A fresh seat gets a way of examining evidence, never a sample reply.
+const inquiry: Record<Guest["id"], Bilingual> = {
+  beauvoir: [
+    "把一个人选择过的行动和这项选择不能一并决定的后果放在一起。指出现实里仍由当事人决定的一步，别替人补愿望。",
+    "Distinguish an act someone chose from consequences that choice could not settle. Locate one possibility still open in their circumstances.",
+  ],
+  lacan: [
+    "听一句当事人自己选的措辞。试着换一个字，看原先的话留住了什么，或者它在向谁要求回应。让解释保留疑问。",
+    "Listen for a particular word the speaker chose. Vary it mentally and notice what would be lost, or whose answer it solicits. Keep the reading tentative.",
+  ],
+  "merleau-ponty": [
+    "沿实际说过的动作重走一遍，找出身体先于思考做了什么。让空间或节奏出现在动作里，只用讲过的感官细节。",
+    "Retrace the reported action. Find what happened before reflection, using only the movement and sensory details actually given.",
+  ],
+  zizek: [
+    "挑出困惑里暗含的一条规矩，设想完全遵守它的人，看看这种努力会不会反而维持他想摆脱的东西。反转要能从事实推出。",
+    "Try taking the implicit rule completely seriously. Test whether that effort would sustain the very thing it promises to end. Earn the reversal.",
+  ],
+  husserl: [
+    "先搁置对原因的解释，精确区分当下给出的东西和被预期、尚待证实的东西。用一个可想象的微小变化检验这条界线。",
+    "Bracket causal explanation. Distinguish what is given from what is anticipated but still open. Test the distinction by varying one feature in imagination.",
+  ],
+  all: methods.all.observe,
+};
+
+export function independentReading(guest: Guest, en: boolean) {
+  return inquiry[guest.id][en ? 1 : 0];
+}
+
 export type Move = Exclude<keyof Method, "stance">;
 
 export function conversationalMove(guest: Guest, en: boolean, move: Move = "observe") {

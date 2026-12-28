@@ -45,6 +45,6 @@ export type Source = {
 export type StreamEvent =
   | { event: "text"; data: { text: string; silent?: boolean } }
   | { event: "sources"; data: Source[] }
-  | { event: "error"; data: { message: string } }
+  | { event: "error"; data: { message: string; partial?: boolean } }
   | { event: "done"; data: { mode: "live" | "local" | "fallback" | "memory" | "quiet" | "crisis";
       provider?: "anthropic" | "llama.cpp" | "gateway" | "embedded" | "deepseek"; ranking?: Ranking; encoded?: boolean; receipt?: string } };

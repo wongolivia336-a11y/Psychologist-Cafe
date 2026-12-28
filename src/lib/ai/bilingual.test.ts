@@ -24,6 +24,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("one catalogue, two reading languages", () => {
+  it.each([["犬儒与意识形态", 56], ["崇高客体", 126]] as const)(
+    "opens the PDF at the relevant chapter for %s in both languages",
+    (section, page) => {
+      for (const english of [false, true]) {
+        const source = new URL(guide(section, english)!.meta.sourcePage!);
+        expect(source.pathname).toMatch(/zizek_sublimeobject\.pdf$/);
+        expect(source.hash).toBe("#page=" + page);
+      }
+    },
+  );
   it("keeps every question and its two scenes on the same card", async () => {
     const { cards } = await getCatalogue();
     expect(Object.keys(englishNotes)).toHaveLength(cards.length);

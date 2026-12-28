@@ -16,13 +16,13 @@ const books = {
   desire: work("lacan", "菲勒斯的意义", "The Signification of the Phallus", 1958, "https://lacanianworksexchange.net/wp-content/uploads/2023/06/19580509TheSignificationofthePhallusLacanTransSheridan.PDF.pdf#page=4"),
   perception: work("merleau-ponty", "知觉现象学", "Phenomenology of Perception", 1945, "https://voidnetwork.gr/wp-content/uploads/2016/09/Phenomenology-of-Perception-by-Maurice-Merleau-Ponty.pdf"),
   visible: work("merleau-ponty", "可见的与不可见的", "The Visible and the Invisible", 1964, "https://nupress.northwestern.edu/9780810104570/the-visible-and-the-invisible/"),
-  sublime: work("zizek", "意识形态的崇高客体", "The Sublime Object of Ideology", 1989, "https://xenopraxis.net/readings/zizek_sublimeobject.pdf#page=57"),
+  sublime: work("zizek", "意识形态的崇高客体", "The Sublime Object of Ideology", 1989, "https://xenopraxis.net/readings/zizek_sublimeobject.pdf"),
   may: work("zizek", "你可以！", "You May!", 1999, "https://www.lacan.com/zizek-youmay.htm"),
   coffee: work("zizek", "一杯低因现实", "A Cup of Decaf Reality", 2004, "https://www.lacan.com/zizekdecaf.htm"),
 };
 
 // Keep our interpretation and the exact words of the cited English edition separate.
-type Guide = [book: keyof typeof books, location: string, locationEn: string, zh: string, en: string, quote?: string];
+type Guide = [book: keyof typeof books, location: string, locationEn: string, zh: string, en: string, quote?: string, pdfPage?: number];
 const guides: Record<string, Guide> = {
   "老年与未来": ["age","第二部第六章 · 时间、活动与历史","II.6 · Time, activity, history",
     "读这一章时，区分日历上剩下的时间和一个人仍被允许计划的未来。退休以后，谁还愿意等她完成一项长久的工作？",
@@ -96,19 +96,20 @@ const guides: Record<string, Guide> = {
   "犬儒与意识形态": ["sublime","第一章 · 犬儒主义作为意识形态形式","Ch. 1 · Cynicism as a form of ideology",
     "齐泽克讨论斯洛特戴克时把问题从知道转向做。看穿说辞之后，哪个重复的动作仍让秩序照常运行？",
     "In his discussion of Sloterdijk, Žižek shifts attention from knowing to doing. Which repeated act keeps the arrangement going?",
-    "The cynical subject is quite aware of the distance between the ideological mask and the social reality"],
+    "The cynical subject is quite aware of the distance between the ideological mask and the social reality", 56],
   "崇高客体": ["sublime","第三章 · 你要什么？","Ch. 3 · Che vuoi?",
     "读命名和认同时，追踪不同诉求怎样被同一个词暂时缝合。",
-    "In the discussion of naming and identification, follow how one term can temporarily bind different demands."],
+    "In the discussion of naming and identification, follow how one term can temporarily bind different demands.", undefined, 126],
 };
 
 export const workTopics = Object.keys(guides);
 export function guide(section: string, en = false): Retrieved | undefined {
   if (!Object.hasOwn(guides, section)) return;
-  const [key, locus, location, zh, english, quote] = guides[section];
+  const [key, locus, location, zh, english, quote, pdfPage] = guides[section];
   const book = books[key];
   const guest = guestById(book.author)!;
-  const url = section === "成为女人" ? "https://newuniversityinexileconsortium.org/wp-content/uploads/2021/07/Simone-de-Beauvoir-The-Second-Sex-Jonathan-Cape-1956.pdf#page=272" : book.url;
+  const edition = section === "成为女人" ? "https://newuniversityinexileconsortium.org/wp-content/uploads/2021/07/Simone-de-Beauvoir-The-Second-Sex-Jonathan-Cape-1956.pdf#page=272" : book.url;
+  const url = pdfPage ? `${edition}#page=${pdfPage}` : edition;
   return {
     id: guest.id + "-work-" + key + "-" + section, philosopher: guest.id,
     section: en ? location : locus, text: en ? english : zh, score: 1, via: ["concept"],
