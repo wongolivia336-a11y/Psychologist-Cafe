@@ -1,3 +1,4 @@
+import { isCorrection } from "./ai/intent";
 import type { ChatMessage } from "./ai/contract";
 
 export const CHAT_CONTEXT_LIMIT = 6_000;
@@ -7,7 +8,7 @@ export function recentTurns(messages: ChatMessage[], trusted: (message: ChatMess
   const selected: Pick<ChatMessage, "role" | "content">[] = [];
   let room = CHAT_CONTEXT_LIMIT - messages.at(-1)!.content.length;
   const keep = new Set<ChatMessage>();
-  for (const m of [pinned.at(-1), pinned[0]]) {
+  for (const m of [pinned.slice().reverse().find(m => isCorrection(m.content)), pinned[0], pinned.at(-1)]) {
     if (!m || keep.has(m) || m.role !== "user" || m.content.length > room) continue;
     room -= m.content.length;
     keep.add(m);

@@ -1,4 +1,5 @@
-import { isCorrection } from "./intent";
+import { asksForSource, isCorrection, refersToFacts } from "./intent";
+import { relatedTurns } from "./facts";
 import { sceneTurns } from "./perspective";
 import { createHmac } from "node:crypto";
 import type { Guest } from "../guests";
@@ -38,9 +39,17 @@ export function history(guest: Guest, input: TurnInput) {
   const active = activeMessages(input.messages);
   const revised = active.reduce((last, m, i) =>
     i > 0 && m.role === "user" && isCorrection(m.content) ? i : last, -1);
-  const turns = recentTurns(active, message =>
+  // Keep pure lookups out of the generative transcript. Otherwise a
+  // provenance question may read like a new topic to a small model.
+  const conversation = active.filter((m, i) => i === active.length - 1 || m.role === "assistant"
+    || isCorrection(m.content) || !(asksForSource(m.content) || refersToFacts(m.content)));
+  const question = active.at(-1)!.content;
+  const callback = /先前|之前|刚才|最初|当初|说回|开头|前面|上回|记得|earlier|at first|first (?:message|question)|remember|back to/i.test(question);
+  const prior = active.slice(0,-1);
+  const related = callback ? relatedTurns(guest.id, prior, question) : [];
+  const turns = recentTurns(conversation, message =>
     !correction && active.indexOf(message) > revised && verifiedReadings(guest, message)?.lookupOnly === false,
-    sceneTurns(active.slice(0, -1)));
+    related.length ? related : sceneTurns(prior));
   return [
     ...turns,
     { role: "user" as const, content: currentMessage(input) },

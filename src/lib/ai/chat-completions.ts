@@ -1,6 +1,7 @@
-import { compactHistory, excerpt, personalReading } from "./grounding";
+import { deepSeekModel, deepSeekUsage, maxOutput, type DeepSeekMeter } from "./deepseek";
+import { compactHistory, excerpt, speakerRecord } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
-import { llamaPort } from "./provider";
+import { llamaPort, publicFlash } from "./provider";
 import { embedded } from "./embedded";
 import { z } from "zod";
 import { localRequest } from "../local-worker";
@@ -9,7 +10,7 @@ import type { Retrieved } from "../rag/types";
 import { dialogueFrame, turnStyle } from "../prompt";
 import { conversationalMove, lens } from "./style";
 import { history } from "./history";
-import { exampleNumber, isFollowUp } from "./context";
+import { asksPerspective, isFollowUp } from "./perspective";
 import type { TurnInput } from "./contract";
 
 const delta = z.object({ choices: z.array(z.object({
@@ -20,11 +21,26 @@ const delta = z.object({ choices: z.array(z.object({
 export class CompletionUnavailable extends Error {}
 
 const gatewayModel = "alibaba/qwen3.7-flash";
-type Engine = "gateway" | "llama.cpp" | "embedded";
+type Engine = "deepseek" | "gateway" | "llama.cpp" | "embedded";
 
-async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal) {
+async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal, meter?: DeepSeekMeter) {
   const remote = engine === "gateway";
   const headers = new Headers({ "Content-Type": "application/json" });
+  if (engine === "deepseek") {
+    const key = process.env.DEEPSEEK_API_KEY?.trim();
+    if (!key) throw new CompletionUnavailable("DeepSeek is not configured");
+    const model = deepSeekModel();
+    const body = JSON.stringify({ model, messages, stream: true, stream_options: {include_usage:true},
+      max_tokens: maxOutput, thinking: {type:"disabled"} });
+    if (publicFlash() && !meter) throw new Error("Missing Flash quota");
+    await meter?.reserve(model, Buffer.byteLength(body), maxOutput);
+    signal.throwIfAborted();
+    headers.set("Authorization", "Bearer " + key);
+    return fetch("https://api.deepseek.com/chat/completions", {
+      method:"POST", redirect:"error", cache:"no-store", headers, body,
+      signal:AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
+    }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
+  }
   if (remote) {
     // Only deployment credentials participate in the project's Gateway budget.
     const token = await getVercelOidcToken().catch(() => null);
@@ -72,7 +88,7 @@ async function failure(response: Response) {
   return new CompletionUnavailable(status + " " + reason);
 }
 
-async function* completion(response: Response, signal: AbortSignal) {
+async function* completion(response: Response, signal: AbortSignal, meter?: DeepSeekMeter) {
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -87,7 +103,11 @@ async function* completion(response: Response, signal: AbortSignal) {
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
         if (data === "[DONE]") return;
-        const choice = delta.parse(JSON.parse(data)).choices[0];
+        const frame = JSON.parse(data);
+        if (meter?.settle && frame.usage) {
+          meter.settle(deepSeekModel(), deepSeekUsage.parse(frame.usage), String(frame.model || ""));
+        }
+        const choice = delta.parse(frame).choices[0];
         if (!choice) continue; // Usage-only frames have no choices.
         if (choice.finish_reason && choice.finish_reason !== "stop") throw new CompletionUnavailable("Incomplete answer");
         if (choice.delta.content) yield choice.delta.content;
@@ -117,181 +137,88 @@ async function* smallModel(messages: {role: string; content: string}[], signal: 
 export async function composeChat(
   engine: Engine,
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
-  signal: AbortSignal, onText: (text: string) => void,
+  signal: AbortSignal, onText: (text: string) => void, meter?: DeepSeekMeter,
 ) {
-  const { speaker, compare, elaborate, revision, task, naming, source, move, correction, concept } = turnStyle(persona, input);
-  const example = move === "teach" && isFollowUp(input.messages.at(-1)!.content) ? exampleNumber(input) : 0;
-  const card = sources[0]?.meta.license === "original-summary" ? sources[0] : undefined;
-  const [idea, ...scenes] = card?.text.split(/\n\s*\n/) ?? [];
-  const scene = example && scenes[example - 1];
-  const reference = scene ? [] : sources;
+  const { speaker, compare, elaborate, task, move, correction, question } = turnStyle(persona, input);
   const en = input.language === "en";
-  // The shipped 4B desktop demo and the hosted CPU model use the same
-  // evidence policy. Other user-selected completion servers stay generative.
-  const compact = engine === "embedded" || (engine === "llama.cpp" && process.env.CAFE_SUPERVISED === "1");
-  if (compact && !scene) {
-    const reading = !soft && card?.question !== input.messages.at(-1)?.content && personalReading(persona, input);
-    if (reading) {
-      // A compact model often invents an event even when asked only to
-      // paraphrase. In this narrow path it ranks two grounded interpretations.
-      const [a, b] = reading.options;
-      const messages = [
-        { role: "system", content: lens(speaker, en) + (en
-          ? " Pick the reading closest to the speaker’s dilemma. Answer A or B only."
-          : "根据这段经历，选择更贴近对方困惑的一种追问。只输出字母 A 或 B。") },
-        { role: "user", content: reading.story + "\nA. " + a + "\nB. " + b },
-      ];
-      const selection = engine === "embedded" ? smallModel(messages, signal)
-        : completion(await openStream("llama.cpp", messages, signal), signal);
-      for await (const chunk of selection) {
-        if (!chunk.trim()) continue;
-        const choice = chunk.trim().toUpperCase();
-        if (/^[AB]$/.test(choice)) {
-          onText(choice === "A" ? a : b);
-          return [];
-        }
-        break;
-      }
-      throw new CompletionUnavailable("invalid reading");
-    }
-  }
-  if (engine === "embedded" && !scene) {
-    const chat = history(persona, input);
-    const current = chat.pop()!;
-    if (correction && !soft) {
-      // Keep the new fact next to the speaker's original words. With a short
-      // context even a single old assistant interpretation tends to resurface.
-      const prior = compactHistory(chat).filter(m => m.role === "user").map(m => m.content).join("\n");
-      const instruction = en
-        ? "Accept your friend's correction. Say what you got wrong and how the new fact changes the situation. Use two short sentences. No advice."
-        : "朋友刚刚纠正了你。先说清对方的真实理由，再说这个事实改变了你的哪个判断。用两句口语，不给建议。";
-      const update = [
-        prior && (en ? "Earlier: " : "之前说：") + prior,
-        (en ? "Correction: " : "更正：") + excerpt(current.content, 420),
-      ].filter(Boolean).join("\n");
-      const messages = [{role: "system", content: instruction}, {role: "user", content: update}];
-      for await (const chunk of smallModel(messages, signal, en ? "You" : "原来你", true)) onText(chunk);
-      return [];
-    }
-    const idea = reference.slice(0, compare ? 2 : 1).map(({ section, text }) =>
-      section + " — " + text.split("\n")[0].slice(0, 180)).join("\n");
-    const method = soft || task ? "" : conversationalMove(speaker, en, move ?? "observe");
-    const clarify = !en && !idea && !soft && !task && !chat.length && move === "observe" && current.content.includes("我");
-    const question = {
-      beauvoir: "从现实条件出发，问一个关于选择的问题。",
-      "merleau-ponty": "从身体感受出发，问一个关于动作的问题。",
-      zizek: "找出最荒唐的规矩，用幽默的反问让人重新看它。",
-      lacan: "找出一个值得追问的词，问问对方为何这样说。",
-      husserl: "从对方亲眼见到的细节出发，问一个关于感知的问题。",
-      all: "从一个具体细节出发，问一个哲学问题。",
-    };
-    const instructions = clarify
-      ? "你是一个哲学评论者。对方在讲自己的生活，你不在场。不要猜原因。" + question[speaker.id]
-      : [
-      en ? "Address the user as you. Reply in two short English sentences. No quotes or citations."
-        : "和朋友聊天，用第二人称。只用两句中文口语，别引经据典。",
-      lens(speaker, en), method,
-      idea && (en ? "Apply this idea to their exact situation: " : "把这个观点用在对方的具体处境里：") + idea,
-      soft && (en ? "Be gentle. Give no medical or dietary advice." : "语气温和，不提供医疗和饮食建议。"),
-    ].filter(Boolean).join("\n");
-    const short = [
-      {role: "system", content: instructions},
-      ...compactHistory(chat),
-      {role: "user", content: excerpt(current.content, 560)},
-    ];
-    const personal = !chat.length && !task && !soft && !concept && move === "observe"
-      && (en ? /\b(i|my|me)\b/i : /我/).test(current.content);
-    const prefix = personal ? (en ? "You" : "你") : "";
-    for await (const chunk of smallModel(short, signal, prefix, !task && !compare && !elaborate)) onText(chunk);
-    return [];
-  }
+  const compact = engine === "embedded";
+  const handoff = input.messages.length > 1 && asksPerspective(question);
+  const reference = sources.slice(0, compact ? (compare ? 2 : 1) : 4);
   const evidence = reference.map(({ meta, section, text }, i) => {
     const type = meta.license === "original-summary" ? (en ? "Note" : "札记")
       : meta.license === "reading-guide" ? (en ? "Guide" : "导读") : (en ? "Text" : "原著");
-    return "[" + (i + 1) + "] " + type + " · " + meta.author + " · " + meta.title + " · " + section + " — " + text.split("\n")[0].slice(0, 420);
+    return "[" + (i + 1) + "] " + type + " · " + meta.author + " · " + meta.title + " · " + section + " — "
+      + text.split("\n")[0].slice(0, compact ? 125 : 400);
   }).join("\n");
-  const reconsider = !soft && !source && correction && move === "object";
-  // The small model otherwise treats its first interpretation as an established
-  // fact. Start from the correction and let the guest pose a better question.
+
+  const lesson = !soft && move === "teach" && !compare && reference[0]?.meta.license === "original-summary"
+    && /举例|例子|举个例|另一个|example|another one/i.test(question);
+  const frame = compact ? [
+    en ? "Talk to a friend. Use two plain English sentences. Their words are the only facts. Don't invent events."
+      : "用两三句中文口语，直接回应对方最后的问题。只根据对方的原话，别替他编经历。假设和实际发生的事要分清。",
+    en ? "Offer your own reading without roleplay." : "你和朋友谈哲学。说自己的理解，别表演角色。",
+    soft && (en ? "Be gentle. Give no medical or dietary advice." : "语气温和，不提供医疗和饮食建议。"),
+  ].filter(Boolean).join("\n") : dialogueFrame(persona, input, reference, soft);
   const system = [
-    reconsider ? (en
-      ? "Edit a philosophical conversation. Write to the speaker as you. Treat their correction as true. Leave other people's motives open. Only use readings as background. Never invent or attribute quotations."
-      : "你是一名哲学编辑。用第二人称回应朋友。接受朋友的澄清。自然、精确，别猜测任何人的动机。材料仅作背景，不编造引文。")
-      : dialogueFrame(persona, input, reference, soft),
-    reference.length && (en
-      ? "Mark the end of each borrowed idea with its exact source number, e.g. [1]. Leave your own observations unmarked."
-      : "借用资料的观点时在句末标注对应的序号，例如 [1]。自己的观察不用标注。"),
+    frame,
+    !task && (en
+      ? "Preserve who did what to whom, when, negations and quantities. Your earlier reading is fallible. Carry the latest update into your next thought. Never invent your own previous words."
+      : "按原话分清谁对谁做了什么、时间、数字、假设和否定。让最近补充的细节实际改变你的推理。你以前的猜测不算事实，别虚构先前说过的话。遇到丧失，认真听，不代人说话。"),
+    handoff && (en ? "Offer a fresh reading of the earlier account. Respond to its original question."
+      : "对方请你换个角度谈前面那件事。回答最初的困惑，用上对方后来补充的细节。"),
+    correction && (en ? "Accept the latest correction. Show what it changes in your understanding."
+      : "以刚补充的事实为准。说明这改变了你的哪个判断。"),
+    reference.length && (en ? "Only mark ideas you use with the corresponding number, e.g. [1]."
+      : "借用资料时在相应句末标注序号，如[1]。"),
     evidence,
   ].filter(Boolean).join("\n");
-  // A small model tends to copy its own previous example. Ground an explicit request
-  // for another example in a fresh scene from the same reading instead.
-  const turns = scene
-    ? [{ role: "user", content: en ? "Retell the supplied scene in two short, plain English sentences. Keep its people, actions and objects exactly as given. No invented details, commentary or metaphor. The point is: " + idea + "\nUse only this new scene: " + scene : [
-      "读者想再听一个例子。请把下面这个情景改写成两句话，开头直接写人物和动作。只讲这一个故事，不加前言。",
-      "概念：" + idea, "情景：" + scene, "读者的要求：" + input.messages.at(-1)!.content,
-    ].join("\n") }]
-    : history(persona, input);
-  // Recent history may use a different language. Keep the current reply in the
-  // language chosen for this turn, without translating the user's stored words.
-  const last = turns.at(-1)!;
-  if (!scene) {
-    const deep = !input.voice && (compare || elaborate);
-    const length = input.voice && !task ? (en ? "Open with a short clause and a pause. Two spoken sentences, at most 32 words" :
-      "第一小句用六到十个字说出一个具体观察，接一个自然停顿。最多一个反问，四十个字以内，用两句话") :
-      task && !input.voice ? (en ? "Reply" : "") :
-      deep ? (en ? "Two short paragraphs" : "用两小段展开") : (en ? "Two sentences" : "用两句话");
-    const evidenceRule = reference.length
-      ? (en ? "Mark borrowed ideas with [1], [2] etc. only as applicable." : "用到资料才在相应句末标序号。")
-      : (en ? "Give your own answer without citations." : "直接说你的想法，省去引文。");
-    const focus = soft || source || !move ? "" : conversationalMove(speaker, en, move);
-    const direction = revision ? (en
-      ? "Address the person as you. Use 'your' for their relationships. Answer with the corrected fact alone, in one sentence. No additional possibilities, dates or speculation."
-      : "用第二人称说出对方纠正的事实，据此更新看法，别猜测原因。") : naming
-        ? (en ? "Start with the name you choose." : "先给出你起的名字。") : focus;
-    let grounding = "";
-    if (concept) {
-      grounding = en ? "Give one term and explain it in the earlier scene." : "只点出一个概念，回到刚才的细节讲明白。";
-      if (card) grounding += en ? " Consider “" + card.section + "” if it fits." : "若贴切可用「" + card.section + "」。";
-    } else if (move === "observe") {
-      grounding = en ? "Under 35 words. Use one concrete detail. Leave motives open." : "从细节起笔。不知道的事就留白，别替人下结论。";
-    }
-    const personalQuestion = !task && !soft && !source && !revision && (en
-      ? /\b(?:when did you last|when was the last time you|have you ever|your childhood)\b/i
-      : /你(?:自己)?(?:上(?:一)?次|最后一次|最近一次|小时候|有没有过|经历过|也曾经)/).test(last.content);
-    if (personalQuestion) {
-      // Speak to the dilemma in the question, without writing an autobiography.
-      last.content = en
-        ? "Reflect on this question: “" + last.content + "”. You have no personal memories. Give a position about the issue, grounded in a hypothetical example. Begin with If. " + focus + " Two short sentences. " + evidenceRule
-        : "请评论这句反问里隐含的观点：「" + last.content + "」。把提问中的动作放进一个假设，第一句以「如果」开始。你没有私人生活或回忆。只谈这个假设中的人。" + focus + "两句口语，合计四十字。" + evidenceRule;
-    } else if (reconsider) {
-      const prior = turns.slice(0, -1).map(t => t.content).join("\n");
-      const ask = conversationalMove(speaker, en, "reframe");
-      last.content = [
-        prior && (en ? "Earlier context only: " : "背景：") + prior,
-        (en ? "The speaker's correction: " : "朋友刚刚澄清的事实：") + last.content,
-        en ? "In one short sentence say what changed. " + direction + " Then ask one precise follow-up. " + ask + " Use at most 35 words of English."
-          : "先用一句短话说这条事实改变了什么。再给朋友一个更准确的问题。" + ask + "只写这两句，50字以内。",
-        evidenceRule,
-      ].filter(Boolean).join("\n");
-      turns.splice(0, turns.length - 1);
-    } else last.content += en
-      ? "\n[" + direction + " " + grounding + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
-      : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
-  }
-  const account = !scene && !soft && personalReading(persona, input);
-  if (account) {
-    const task = en
-      ? "Quote one precise detail from the speaker’s account, including the object or location. Offer a new interpretation as a possibility. Do not invent actions or decide motives for the speaker."
-      : "回应对方的那段经历。原样引用一个具体细节，保留原有的物件、地点或人物关系。从你的视角提出一个新的可能。不可替人补写动作或断定动机。";
-    last.content += "\n[" + task + "]";
-  }
-  const instruction = scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system;
-  const messages = [{ role: "system", content: instruction }, ...turns];
-  const output = engine === "embedded" ? smallModel(messages, signal)
-    : completion(await openStream(engine, messages, signal), signal);
+  const turns = history(persona, input);
+  const current = turns.pop()!;
+  const develop = move === "observe" && turns.length > 0 && !handoff;
+  const transcript = compact ? compactHistory(turns) : turns;
+  const focus = !task && !soft && !compare && conversationalMove(speaker, en, correction ? "object" : develop ? "develop" : move);
+  const interpersonal = !task && !soft && !compare && (move === "observe" || move === "object")
+    && input.messages.some(m => m.role === "user" && /[他她]|家人|亲人|家里|朋友|同事|伴侣|同学|父母|亲戚|领导|室友|邻居|双方|对方|别人|\b(?:he|she|they|partner|friend|manager|coworker|colleague|family|parents)\b/i.test(m.content));
+  const style = [
+    (compact || develop) && focus,
+    move === "reframe" && (en ? "Reply with the reformulated question itself." : "只写重新提出的问题，用问句收尾。"),
+    handoff && (en ? "Answer the first question from this perspective." : "请直接用自己的视角回应前面那件事。"),
+    turns.length && !handoff && (en ? "Answer the latest turn. Earlier interpretations can be wrong." : "优先回答对方这一轮的具体请求。前面的解读可以推翻。"),
+    input.voice && (en ? "A short spoken reply, at most 30 words." : "电话里用一两句口语回答，40字以内。"),
+    !input.voice && !task && !compare && !elaborate && move !== "reframe" && (en
+      ? "Offer one thought in under 50 words. Follow the speaker's reason when given. Let uncertainty show in your phrasing. Skip procedural commentary."
+      : "从当事人讲过的细节说出自己的看法。说到猜想时语气自然留一点余地。直接接话，省略分析步骤、免责声明和例行反问。80字以内。"),
+    reference.length && (en ? "Mark borrowed ideas with [1], [2] etc." : "使用材料请在句末标序号。"),
+  ].filter(Boolean).join(" ");
+  // A small model tends to treat its own guesses about another person as
+  // confirmations. For a fresh assessment, reason from the account alone.
+  // Keep the reply in context when the person is reacting to our words.
+  const reassess = interpersonal && engine === "llama.cpp" && turns.length > 0 && move === "observe"
+    && !reference.length && !input.voice && !elaborate && !en && !isFollowUp(question) && question.length >= 12
+    && !/你说|你刚|刚才你|你的|那句|你指|你认为|你觉得|同意|反驳|这句话|什么意思|举例|继续|为什么|改口/.test(question);
+  const messages = lesson ? [
+    {role:"system", content:[
+      en ? "Help a reader understand the supplied concept. Follow the named author even if the current seat is different. Teach from the note in your own words. Do not attribute your examples to the reader."
+        : "你在回答读者的概念问题。以资料中的作者和概念为准，忠实转述札记。生活例子是虚构的，不要把它说成读者本人的经历。",
+      evidence,
+    ].join("\n")},
+    ...transcript,
+    {role:"user", content:current.content + "\n" + (en
+      ? "Explain " + reference[0].section + " based on note [1]. Summarize its central distinction in one sentence and cite it as [1]. Illustrate it with a fresh hypothetical scene. Explain how it fits. Three sentences."
+      : "请依据札记[1]解释「" + reference[0].section + "」。先用自己的话说清其中的关键区别，句末标[1]。再举一个与上文不同的假想生活场景，说清它和概念的关系。只写三句。")},
+  ] : reassess ? [
+    {role:"system",content:"你是读者的哲学对谈者。" + lens(speaker, false) + "以对方讲过的事为依据，明确说过的理由和更正优先。"},
+    ...speakerRecord(transcript.filter(m => m.role === "user"), current.content, false,
+      focus + "依照原话直接回答最后一问。猜想用假设语气，80字以内。"),
+  ] : [
+    {role:"system", content:system},
+    ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
+  ];
+  const output = engine === "embedded" ? smallModel(messages, signal, "", !task && !compare && !elaborate)
+    : completion(await openStream(engine, messages, signal, meter), signal, engine === "deepseek" ? meter : undefined);
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
-  const refs = new Set<string>(scene ? ["1"] : []);
+  const refs = new Set<string>();
   let tail = "";
   let started = false;
   let space = "";

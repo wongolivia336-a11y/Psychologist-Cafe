@@ -1,3 +1,4 @@
+import type { DeepSeekMeter } from "./deepseek";
 import { signReply, verifiedReadings } from "./history";
 import { changesTopic, asksPerspective } from "./perspective";
 import { APIError } from "@anthropic-ai/sdk";
@@ -8,8 +9,8 @@ import { previousEvidence, replyReceipt, sourceAnswer } from "./provenance";
 import { localReply } from "./local";
 import { compose } from "./model";
 import { composeChat, CompletionUnavailable } from "./chat-completions";
-import { provider } from "./provider";
-import { activeMessages, isFollowUp, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
+import { provider, publicFlash } from "./provider";
+import { activeMessages, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
 import { selectReadings, readings, type Ranking } from "./reading";
 import type { Retrieved } from "../rag/types";
 
@@ -26,8 +27,8 @@ export function routeTurn(input: TurnInput) {
 
 export async function runTurn(
   persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit,
-  { route = routeTurn(input), localOnly = false, allowRemote }: {
-    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>;
+  { route = routeTurn(input), localOnly = false, allowRemote, meter }: {
+    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>; meter?: DeepSeekMeter;
   } = {},
 ) {
   signal.throwIfAborted();
@@ -113,29 +114,17 @@ export async function runTurn(
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  const card = sources[0];
-  const examples = !soft && card?.meta.license === "original-summary" &&
-    /举.{0,6}例|例子|例说明|example|another one/i.test(question) &&
-    !/比较|对比|区别|原著|出处|compare|contrast|source/i.test(question);
-  const editorial = examples && (!engine || engine === "embedded" || engine === "llama.cpp")
-    ? card.text.split(/\n\s*\n/).filter(Boolean) : [];
-  if (editorial.length > 1) {
-    const earlier = input.messages.filter(m => m.role === "assistant");
-    const scene = editorial.slice(1).find(e => !earlier.some(m => m.content.includes(e))) ?? editorial[1];
-    const label = input.language === "en" ? "Reading note · " : "札记 · ";
-    publish(filter.push(isFollowUp(question) ? scene : label + card.section + "\n\n" + scene + "\n\n" + editorial[0]));
-    refs = ["1"];
-  } else if (engine) {
+  if (engine) {
     try {
       const stream = (delta: string) => publish(filter.push(delta));
       refs = engine === "anthropic"
         ? await compose(persona, input, sources, soft, signal, stream)
-        : await composeChat(engine, persona, input, sources, soft, signal, stream);
+        : await composeChat(engine, persona, input, sources, soft, signal, stream, meter);
       mode = "live";
     } catch (error) {
       signal.throwIfAborted();
       // Never splice a local ending onto a partial model reply.
-      if (sent || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
+      if (sent || (engine === "deepseek" && publicFlash()) || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
       console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.message);
       filter = new StreamingFilter(input.voice);
       mode = "fallback";
@@ -149,7 +138,10 @@ export async function runTurn(
   publish(filter.flush());
   if (filter.violations.length) refs = [];
   if (!sent.trim() && mode === "live" && !filter.violations.length) throw new Error("Empty model response");
-  if (!sent.trim()) publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
+  if (!sent.trim()) {
+    mode = "fallback";
+    publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
+  }
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
   emit({ event: "done", data: { mode, ranking, encoded, provider: mode === "live" ? engine : undefined,
     receipt: mode === "live" || refs.length

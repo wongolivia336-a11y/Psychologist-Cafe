@@ -13,11 +13,17 @@ export function receiptKey() {
     (provider() === "anthropic" && process.env.ANTHROPIC_API_KEY?.trim()) || localSecret;
 }
 
+export function publicFlash() {
+  return process.env.CAFE_BACKEND === "deepseek-flash";
+}
+
 export function provider() {
   // A hosted deployment must explicitly opt into a remote provider. A stale
   // provider key must never act as a paid fallback when the budget runs out.
   const backend = process.env.CAFE_BACKEND;
-  if (backend === "embedded") return "embedded";
+  // Staging the public app without a key keeps the existing embedded backend.
+  if (backend === "embedded" || (publicFlash() && !process.env.DEEPSEEK_API_KEY?.trim())) return "embedded";
+  if (backend === "deepseek" || publicFlash()) return process.env.DEEPSEEK_API_KEY?.trim() ? "deepseek" : undefined;
   if (backend === "gateway") return "gateway";
   if (backend && backend !== "anthropic") return;
   if (process.env.VERCEL && backend !== "anthropic") return;

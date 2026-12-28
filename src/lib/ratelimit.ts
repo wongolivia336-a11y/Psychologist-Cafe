@@ -12,7 +12,7 @@
  *     只挡得住突发；README 写明了这一点，不要把它当成已经限住了。
  */
 
-export type Scope = "chat" | "dish";
+export type Scope = "chat" | "dish" | "deepseek";
 
 type Rule = { perIp: number; windowSec: number; daily: number };
 
@@ -23,6 +23,7 @@ function int(name: string, fallback: number): number {
 
 /** 视觉识别比对话贵一个量级，额度更紧 */
 function rules(scope: Scope): Rule {
+  if (scope === "deepseek") return { perIp: 6, windowSec: 600, daily: 50 };
   return scope === "chat"
     ? { perIp: int("CAFE_RL_CHAT", 30), windowSec: 600, daily: int("CAFE_DAILY_CHAT", 400) }
     : { perIp: int("CAFE_RL_DISH", 10), windowSec: 600, daily: int("CAFE_DAILY_DISH", 80) };
@@ -63,7 +64,9 @@ class UpstashStore implements Store {
     });
     if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
     const json = (await res.json()) as { result: number }[];
-    return Number(json[0]?.result ?? 0);
+    const n = json[0]?.result;
+    if (!Number.isSafeInteger(n) || n < 1 || json[1]?.result == null) throw new Error("Counter unavailable");
+    return n;
   }
 }
 
@@ -101,6 +104,9 @@ export async function checkLimit(scope: Scope, ip: string, now = new Date()): Pr
   const r = rules(scope);
   const s = getStore();
 
+  const unavailable = { ok: false, reason: "budget", retryAfterSec: 60 } as const;
+  if (scope === "deepseek" && (process.env.VERCEL || process.env.NODE_ENV === "production")
+    && s instanceof MemoryStore) return unavailable;
   try {
     const window = Math.floor(now.getTime() / 1000 / r.windowSec);
     const n = await s.incr(`rl:${scope}:${ip}:${window}`, r.windowSec + 5);
@@ -121,6 +127,7 @@ export async function checkLimit(scope: Scope, ip: string, now = new Date()): Pr
     }
     return { ok: true };
   } catch (err) {
+    if (scope === "deepseek") return unavailable;
     // 存储挂了不该把整个产品拖死；记一笔，放行。
     console.warn("[ratelimit] 存储不可用，本次放行：", (err as Error).message);
     return { ok: true };
