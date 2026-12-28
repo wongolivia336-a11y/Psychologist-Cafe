@@ -126,12 +126,13 @@ export async function composeChat(
   const scene = example && scenes[example - 1];
   const reference = scene ? [] : sources;
   const en = input.language === "en";
-  if (engine === "embedded" && !scene) {
-    const chat = history(persona, input);
-    const current = chat.pop()!;
-    const reading = !soft && card?.question !== current.content && personalReading(persona, input);
+  // The shipped 4B desktop demo and the hosted CPU model use the same
+  // evidence policy. Other user-selected completion servers stay generative.
+  const compact = engine === "embedded" || (engine === "llama.cpp" && process.env.CAFE_SUPERVISED === "1");
+  if (compact && !scene) {
+    const reading = !soft && card?.question !== input.messages.at(-1)?.content && personalReading(persona, input);
     if (reading) {
-      // The small CPU model often invents an event even when asked only to
+      // A compact model often invents an event even when asked only to
       // paraphrase. In this narrow path it ranks two grounded interpretations.
       const [a, b] = reading.options;
       const messages = [
@@ -140,10 +141,12 @@ export async function composeChat(
           : "根据这段经历，选择更贴近对方困惑的一种追问。只输出字母 A 或 B。") },
         { role: "user", content: reading.story + "\nA. " + a + "\nB. " + b },
       ];
-      for await (const chunk of smallModel(messages, signal)) {
+      const selection = engine === "embedded" ? smallModel(messages, signal)
+        : completion(await openStream("llama.cpp", messages, signal), signal);
+      for await (const chunk of selection) {
         if (!chunk.trim()) continue;
-        const choice = chunk.trim().toUpperCase()[0];
-        if (/^[AB]$/.test(chunk.trim().toUpperCase())) {
+        const choice = chunk.trim().toUpperCase();
+        if (/^[AB]$/.test(choice)) {
           onText(choice === "A" ? a : b);
           return [];
         }
@@ -151,6 +154,10 @@ export async function composeChat(
       }
       throw new CompletionUnavailable("invalid reading");
     }
+  }
+  if (engine === "embedded" && !scene) {
+    const chat = history(persona, input);
+    const current = chat.pop()!;
     if (correction && !soft) {
       // Keep the new fact next to the speaker's original words. With a short
       // context even a single old assistant interpretation tends to resurface.
