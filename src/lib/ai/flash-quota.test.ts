@@ -141,3 +141,54 @@ it("gives each seat its own response to a correction without a universal motive 
     expect(frames.join(" ")).not.toMatch(/动机|站得住|opposite motives|conjecture:/i);
   }
 });
+
+it("isolates a personal credential across concurrent requests, without booking it to the café", async () => {
+  const own = req();
+  const mock = "sk-" + "a".repeat(32);
+  own.headers.set("authorization", "Bearer " + mock);
+  own.headers.set("x-cafe-billing", "personal");
+  const [a, b] = await Promise.all([POST(own), POST(req())]);
+  const [first, second] = await Promise.all([a.text(), b.text()]);
+  expect(first).toContain('"provider":"deepseek"');
+  expect(second).toContain('"provider":"deepseek"');
+  expect(first + second).not.toContain(mock);
+  expect(a.headers.has("set-cookie")).toBe(false);
+  expect(b.headers.has("set-cookie")).toBe(true);
+  expect(JSON.parse(data!).calls).toBe(1);
+  const keys = vi.mocked(fetch).mock.calls.map(([url, options]) => {
+    expect(url).toBe("https://api.deepseek.com/chat/completions");
+    expect(String(options?.body)).not.toContain(mock);
+    return new Headers(options?.headers).get("authorization");
+  });
+  expect(keys.sort()).toEqual(["Bearer " + mock, "Bearer test-provider-only"].sort());
+  expect(process.env.DEEPSEEK_API_KEY).toBe("test-provider-only");
+});
+
+it("does not charge the shared account on missing, partial or rejected personal credentials", async () => {
+  for (const value of ["", "Bearer invalid"]) {
+    const bad = req();
+    bad.headers.set("x-cafe-billing", "personal");
+    bad.headers.set("authorization", value);
+    expect((await POST(bad)).status).toBe(401);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  const own = req();
+  own.headers.set("x-cafe-billing", "personal");
+  own.headers.set("authorization", "Bearer sk-" + "b".repeat(32));
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("sensitive upstream detail", { status: 401 }));
+  const body = await (await POST(own)).text();
+  expect(body).toContain("个人 Flash 调用失败");
+  expect(body).not.toContain("sensitive upstream detail");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(put).not.toHaveBeenCalled();
+});
+
+it("uses an explicitly supplied personal key even before the shared key is activated", async () => {
+  vi.stubEnv("DEEPSEEK_API_KEY", "");
+  const own = req();
+  own.headers.set("x-cafe-billing", "personal");
+  own.headers.set("authorization", "Bearer sk-" + "c".repeat(32));
+  const reply = await POST(own);
+  expect(await reply.text()).toContain('"provider":"deepseek"');
+  expect(put).not.toHaveBeenCalled();
+});

@@ -23,16 +23,24 @@ function privateAccess(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const engine = provider();
-  const shared = publicFlash() && engine === "deepseek";
-  if (shared) {
+  const personal = req.headers.get("x-cafe-billing") === "personal";
+  const auth = req.headers.get("authorization");
+  const personalKey = personal ? auth?.match(/^Bearer (sk-[a-zA-Z0-9_-]{16,160})$/)?.[1] : undefined;
+  if (personal && (!publicFlash() || !personalKey || personalKey === process.env.DEEPSEEK_API_KEY?.trim())) {
+    return Response.json({ error: "请检查个人 DeepSeek 密钥。", reason: "personal" }, { status: 401 });
+  }
+  // An incomplete personal request must not silently spend the café's allowance.
+  if (publicFlash() && auth && !personal) return new Response(null, { status: 403 });
+  const engine = personal ? "deepseek" : provider();
+  const shared = publicFlash() && engine === "deepseek" && !personal;
+  if (shared || personal) {
     // No browser secrets. Same-origin checks limit casual cross-site use.
     const site = req.headers.get("sec-fetch-site");
     const origin = req.headers.get("origin");
     if ((site && site !== "same-origin") || (origin && origin !== "https://" + req.headers.get("host")))
       return new Response(null, { status: 403 });
   }
-  if (engine === "deepseek" && !shared && !privateAccess(req)) {
+  if (engine === "deepseek" && !publicFlash() && !privateAccess(req)) {
     return Response.json({ error: "仅限授权访问。" }, { status: 403 });
   }
   const body = await req.json().catch(() => null);
@@ -52,9 +60,12 @@ export async function POST(req: NextRequest) {
   const persona = getPersona(input.personaId);
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
-  if (engine === "deepseek" && !shared) {
+  if (engine === "deepseek" && !publicFlash()) {
     const limit = await checkLimit("deepseek", clientIp(req.headers));
     if (!limit.ok) return limitResponse(limit);
+  }
+  if (personal && !(await checkLimit("chat", clientIp(req.headers))).ok) {
+    return new FlashLimit("busy").response(input.language === "en");
   }
   const paid = (engine && engine !== "llama.cpp") || process.env.VOYAGE_API_KEY || useJev();
   const allowRemote = async () => engine === "deepseek" || !paid || (await checkLimit("chat", clientIp(req.headers))).ok;
@@ -79,10 +90,14 @@ export async function POST(req: NextRequest) {
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
       try {
-        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { allowRemote, meter });
+        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { allowRemote, meter, personalKey });
       } catch (error) {
         if (error instanceof FlashLimit) {
           release(error);
+          return;
+        }
+        if (personal && !signal.aborted) {
+          send("error", { message: input.language === "en" ? "Personal Flash call failed. Check your key and balance." : "个人 Flash 调用失败，请检查密钥和余额。" });
           return;
         }
         if (!signal.aborted) {

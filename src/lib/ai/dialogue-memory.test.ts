@@ -24,6 +24,13 @@ describe("episode memory", () => {
     const input = chat(original,revision,user("我还养了一只叫元宵的小狗。"),user("还记得我摆摊是哪一天吗？"));
     expect(memoryLookup(seat.id,input)).toContain("周六");
   });
+  it.each(["如果我哪天不想去了，算不算背弃承诺？","假如过几年我们换一座城呢？","试着反驳这个说法，哪一年开始重要吗？"])(
+    "keeps hypotheticals in dialogue even if a date word appears · %s", question => {
+      expect(memoryLookup(seat.id, chat(original, revision, user(question)))).toBeUndefined();
+    });
+  it("recalls a direct date question after a correction", () => {
+    expect(memoryLookup(seat.id, chat(original, revision, user("摆摊是哪一天？")))).toContain("周六");
+  });
   it("reserves space for a distant callback and its amendment", () => {
     const filler = Array.from({length:9},(_,i)=>user("唱片的故事"+i+"呀".repeat(850)));
     const input = chat(original,revision,...filler,user("说回之前的海边摆摊，你会怎么理解那段时间？"));

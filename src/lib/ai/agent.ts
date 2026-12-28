@@ -27,8 +27,8 @@ export function routeTurn(input: TurnInput) {
 
 export async function runTurn(
   persona: Persona, input: TurnInput, signal: AbortSignal, emit: Emit,
-  { route = routeTurn(input), localOnly = false, allowRemote, meter }: {
-    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>; meter?: DeepSeekMeter;
+  { route = routeTurn(input), localOnly = false, allowRemote, meter, personalKey }: {
+    route?: ReturnType<typeof routeTurn>; localOnly?: boolean; allowRemote?: () => Promise<boolean>; meter?: DeepSeekMeter; personalKey?: string;
   } = {},
 ) {
   signal.throwIfAborted();
@@ -76,7 +76,7 @@ export async function runTurn(
   }
   // Local recall and provenance never consume a visitor's model allowance.
   localOnly = lookup || localOnly || (allowRemote !== undefined && !await allowRemote());
-  const engine = localOnly ? undefined : provider();
+  const engine = localOnly ? undefined : personalKey ? "deepseek" : provider();
   let sources: Retrieved[] = [];
   let cited: string[] = [];
   let ranking: Ranking = "local";
@@ -119,7 +119,7 @@ export async function runTurn(
       const stream = (delta: string) => publish(filter.push(delta));
       refs = engine === "anthropic"
         ? await compose(persona, input, sources, soft, signal, stream)
-        : await composeChat(engine, persona, input, sources, soft, signal, stream, meter);
+        : await composeChat(engine, persona, input, sources, soft, signal, stream, meter, personalKey);
       mode = "live";
     } catch (error) {
       signal.throwIfAborted();

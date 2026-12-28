@@ -23,17 +23,20 @@ export class CompletionUnavailable extends Error {}
 const gatewayModel = "alibaba/qwen3.7-flash";
 type Engine = "deepseek" | "gateway" | "llama.cpp" | "embedded";
 
-async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal, meter?: DeepSeekMeter) {
+async function openStream(engine: Exclude<Engine, "embedded">, messages: { role: string; content: string }[], signal: AbortSignal, meter?: DeepSeekMeter, personalKey?: string) {
   const remote = engine === "gateway";
   const headers = new Headers({ "Content-Type": "application/json" });
   if (engine === "deepseek") {
-    const key = process.env.DEEPSEEK_API_KEY?.trim();
+    // A personal key belongs to this one request. Never write it to process.env.
+    const key = personalKey ?? process.env.DEEPSEEK_API_KEY?.trim();
     if (!key) throw new CompletionUnavailable("DeepSeek is not configured");
     const model = deepSeekModel();
     const body = JSON.stringify({ model, messages, stream: true, stream_options: {include_usage:true},
       max_tokens: maxOutput, thinking: {type:"disabled"} });
-    if (publicFlash() && !meter) throw new Error("Missing Flash quota");
-    await meter?.reserve(model, Buffer.byteLength(body), maxOutput);
+    if (publicFlash() && !personalKey && !meter) throw new Error("Missing Flash quota");
+    const bytes = Buffer.byteLength(body);
+    if (personalKey && bytes > 32 * 1024) throw new CompletionUnavailable("Input too long");
+    await meter?.reserve(model, bytes, maxOutput);
     signal.throwIfAborted();
     headers.set("Authorization", "Bearer " + key);
     return fetch("https://api.deepseek.com/chat/completions", {
@@ -137,7 +140,7 @@ async function* smallModel(messages: {role: string; content: string}[], signal: 
 export async function composeChat(
   engine: Engine,
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
-  signal: AbortSignal, onText: (text: string) => void, meter?: DeepSeekMeter,
+  signal: AbortSignal, onText: (text: string) => void, meter?: DeepSeekMeter, personalKey?: string,
 ) {
   const { speaker, compare, elaborate, task, move, correction, question } = turnStyle(persona, input);
   const en = input.language === "en";
@@ -215,7 +218,7 @@ export async function composeChat(
     ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
   ];
   const output = engine === "embedded" ? smallModel(messages, signal, "", !task && !compare && !elaborate)
-    : completion(await openStream(engine, messages, signal, meter), signal, engine === "deepseek" ? meter : undefined);
+    : completion(await openStream(engine, messages, signal, meter, personalKey), signal, engine === "deepseek" ? meter : undefined);
 
   // Hold only a possible unfinished reference, even when the brackets arrive separately.
   const refs = new Set<string>();

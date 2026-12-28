@@ -2,8 +2,51 @@
 
 import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
+import { hasPersonalKey, setPersonalKey } from "@/lib/ai/client";
 import { Icon } from "./Icon";
 import { APPEARANCE_KEY, DEFAULT_APPEARANCE, applyAppearance, readAppearance, type AppearancePreferences } from "@/lib/appearance";
+
+function PersonalFlash({ open }: { open: boolean }) {
+  const { t } = useLanguage();
+  const field = useRef<HTMLInputElement>(null);
+  const [active, setActive] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    setActive(hasPersonalKey());
+    const forget = () => {
+      setPersonalKey("");
+      if (field.current) field.current.value = "";
+      setActive(false);
+    };
+    window.addEventListener("pagehide", forget);
+    return () => window.removeEventListener("pagehide", forget);
+  }, []);
+  useEffect(() => {
+    if (!open && field.current) field.current.value = "";
+    if (!open) setError(false);
+  }, [open]);
+  function change() {
+    const value = active ? "" : field.current?.value.trim();
+    if ((!active && !value) || !setPersonalKey(value ?? "")) {
+      setError(true);
+      return;
+    }
+    if (field.current) field.current.value = "";
+    setError(false);
+    setActive(hasPersonalKey());
+  }
+  return <details className="privacy personal-flash">
+    <summary>{active ? t("Flash · 使用个人额度", "Flash · Personal billing") : t("使用自己的 DeepSeek 密钥（可选）", "Use a personal DeepSeek key (optional)")}</summary>
+    <p>{t("默认使用咖啡馆额度。启用后，密钥随本页的聊天请求经本站服务器转交 DeepSeek，费用由你的账户承担。本站不保存密钥，刷新后清除。", "The café covers chats by default. When enabled, this page sends your key through our server to DeepSeek for each chat. Your account pays. We don't save the key. Reloading clears it.")}</p>
+    {!active && <input type="password" ref={field} aria-label="DeepSeek API Key" autoComplete="off" spellCheck={false}
+      onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); change(); } }}
+      maxLength={163} placeholder="sk-…" />}
+    {error && <p role="alert">{t("请粘贴以 sk- 开头的完整密钥。", "Paste a full key starting with sk-.")}</p>}
+    <div className="appearance-options"><button type="button" onClick={change}>
+      {active ? t("清除并恢复默认", "Clear and use café allowance") : t("仅此页面使用", "Use on this page")}
+    </button></div>
+  </details>;
+}
 
 export default function ArtDirectionControl({ rain }: { rain: React.ReactNode }) {
   const { t } = useLanguage();
@@ -72,6 +115,7 @@ export default function ArtDirectionControl({ rain }: { rain: React.ReactNode })
         <input aria-label={t("调整色彩浓度", "Adjust colour intensity")} type="range" min="0" max="100" value={preferences.chroma} onChange={e => change({ chroma: Number(e.target.value) })} /></label>
       {choices("contrast", t("文字对比", "Contrast"), [["normal", t("标准", "Normal")], ["high", t("增强", "High")]])}
       {choices("motion", t("动态效果", "Motion"), [["system", t("跟随系统", "Auto")], ["reduced", t("减少", "Less")], ["full", t("完整", "Full")]])}
+      {process.env.NEXT_PUBLIC_CAFE_FLASH === "1" && <PersonalFlash open={open} />}
       <details className="privacy">
         <summary>{t("关于数据与隐私", "Data and privacy")}</summary>
         <p>{t("对话和草稿保存在当前标签页，手记保存在本机。发送时，最近对话和相关手记可能发给在线模型生成回复。", "Chats and drafts are saved in this tab, notes on this device. When you send a message, recent turns and relevant notes may be sent to an online model.")}</p>
