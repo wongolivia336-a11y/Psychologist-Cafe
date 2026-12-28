@@ -9,8 +9,8 @@ import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
 import { dialogueFrame, turnStyle } from "../prompt";
 import { conversationalMove, lens } from "./style";
-import { history } from "./history";
-import { asksPerspective, isFollowUp } from "./perspective";
+import { history, verifiedReadings } from "./history";
+import { asksPerspective, handoffIndex, isFollowUp } from "./perspective";
 import type { TurnInput } from "./contract";
 
 const delta = z.object({ choices: z.array(z.object({
@@ -18,7 +18,16 @@ const delta = z.object({ choices: z.array(z.object({
   finish_reason: z.string().nullable().optional(),
 })) });
 
-export class CompletionUnavailable extends Error {}
+// Only these categories may reach production logs. Never log the provider
+// payload: it can contain prompts, credentials or private material.
+type FailureCode = "backend" | "connect" | "deadline" | "http" | "output_limit"
+  | "filtered" | "provider_stop" | "missing_end" | "stream_read" | "invalid_frame" | "empty";
+export class CompletionUnavailable extends Error {
+  constructor(message: string, readonly code: FailureCode = "backend", readonly status?: number) {
+    super(message);
+    this.name = "CompletionUnavailable";
+  }
+}
 
 const gatewayModel = "alibaba/qwen3.7-flash";
 type Engine = "deepseek" | "gateway" | "llama.cpp" | "embedded";
@@ -39,10 +48,14 @@ async function openStream(engine: Exclude<Engine, "embedded">, messages: { role:
     await meter?.reserve(model, bytes, maxOutput);
     signal.throwIfAborted();
     headers.set("Authorization", "Bearer " + key);
+    const deadline = AbortSignal.timeout(35_000);
     return fetch("https://api.deepseek.com/chat/completions", {
       method:"POST", redirect:"error", cache:"no-store", headers, body,
-      signal:AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
-    }).catch(() => { throw new CompletionUnavailable("Connection failed"); });
+      signal:AbortSignal.any([signal, deadline]),
+    }).catch(() => {
+      signal.throwIfAborted();
+      throw new CompletionUnavailable("Connection failed", deadline.aborted ? "deadline" : "connect");
+    });
   }
   if (remote) {
     // Only deployment credentials participate in the project's Gateway budget.
@@ -88,38 +101,53 @@ async function failure(response: Response) {
     [/parameter|reasoning|invalid.request/i, "unsupported request"],
   ];
   const reason = reasons.find(([test]) => test.test(body))?.[1] ?? "unclassified";
-  return new CompletionUnavailable(status + " " + reason);
+  return new CompletionUnavailable(status + " " + reason, "http", response.status);
 }
 
 async function* completion(response: Response, signal: AbortSignal, meter?: DeepSeekMeter) {
   if (!response.ok || !response.body) throw await failure(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  let stopped = false;
   try {
     for (;;) {
       signal.throwIfAborted();
-      const { done, value } = await reader.read();
-      if (done) throw new CompletionUnavailable("Truncated completion");
-      const lines = (buffer + value).split(/\r?\n/);
-      buffer = lines.pop()!;
+      const { done, value } = await reader.read().catch((err: unknown) => {
+        signal.throwIfAborted();
+        const timedOut = err instanceof Error && err.name === "TimeoutError";
+        throw new CompletionUnavailable("Stream interrupted", timedOut ? "deadline" : "stream_read");
+      });
+      const lines = (buffer + (value ?? "")).split(/\r?\n/);
+      buffer = done ? "" : lines.pop()!;
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
+        if (!data) continue;
         if (data === "[DONE]") return;
         const frame = JSON.parse(data);
+        if (frame.error) throw new CompletionUnavailable("Provider stream error", "provider_stop");
         if (meter?.settle && frame.usage) {
           meter.settle(deepSeekModel(), deepSeekUsage.parse(frame.usage), String(frame.model || ""));
         }
         const choice = delta.parse(frame).choices[0];
         if (!choice) continue; // Usage-only frames have no choices.
-        if (choice.finish_reason && choice.finish_reason !== "stop") throw new CompletionUnavailable("Incomplete answer");
+        const reason = choice.finish_reason;
+        if (reason && reason !== "stop" && reason !== "length")
+          throw new CompletionUnavailable("Incomplete answer", reason === "content_filter" ? "filtered" : "provider_stop");
         if (choice.delta.content) yield choice.delta.content;
+        if (reason === "length") throw new CompletionUnavailable("Incomplete answer", "output_limit");
+        if (reason === "stop") stopped = true;
+      }
+      if (done) {
+        // A normal stop is authoritative even without the optional usage tail.
+        if (stopped) return;
+        throw new CompletionUnavailable("Truncated completion", "missing_end");
       }
     }
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof CompletionUnavailable) throw error;
-    throw new CompletionUnavailable("Invalid completion stream");
+    throw new CompletionUnavailable("Invalid completion stream", "invalid_frame");
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -145,7 +173,10 @@ export async function composeChat(
   const { speaker, compare, elaborate, task, move, correction, question } = turnStyle(persona, input);
   const en = input.language === "en";
   const compact = engine === "embedded";
-  const handoff = input.messages.length > 1 && asksPerspective(question);
+  const boundary = handoffIndex(input.messages);
+  const handoff = boundary > 0 && asksPerspective(question)
+    && !input.messages.slice(boundary, -1).some(m => m.role === "assistant" && verifiedReadings(persona, m)?.lookupOnly === false);
+  const inherited = boundary > 0;
   const reference = sources.slice(0, compact ? (compare ? 2 : 1) : 4);
   const evidence = reference.map(({ meta, section, text }, i) => {
     const type = meta.license === "original-summary" ? (en ? "Note" : "札记")
@@ -167,8 +198,12 @@ export async function composeChat(
     !task && (en
       ? "Preserve who did what to whom, when, negations and quantities. Your earlier reading is fallible. Carry the latest update into your next thought. Never invent your own previous words."
       : "按原话分清谁对谁做了什么、时间、数字、假设和否定。让最近补充的细节实际改变你的推理。你以前的猜测不算事实，别虚构先前说过的话。遇到丧失，认真听，不代人说话。"),
-    handoff && (en ? "Offer a fresh reading of the earlier account. Respond to its original question."
-      : "对方请你换个角度谈前面那件事。回答最初的困惑，用上对方后来补充的细节。"),
+    inherited && (en
+      ? "The earlier story and amendments are the speaker's account at another seat. Accept the updated facts silently. Only assistant messages here can be your past words. Never take ownership of another interpretation."
+      : "前情是来访者在别席讲过的经历。按更新后的事实理解，无需表态改口。只有本席助手的发言才是你说过的话。不要认领别人的判断。"),
+    handoff && (en
+      ? "This is your first turn. Read the original dilemma independently. Start with a concrete detail and make one new inference. Do not introduce yourself."
+      : "你第一次开口。直接从一个确实说过的细节切入，独立回应起初的困惑。省去自我介绍、复述、道歉和改口。"),
     correction && (en ? "Accept the latest correction. Show what it changes in your understanding."
       : "以刚补充的事实为准。说明这改变了你的哪个判断。"),
     reference.length && (en ? "Only mark ideas you use with the corresponding number, e.g. [1]."
@@ -188,6 +223,9 @@ export async function composeChat(
     handoff && (en ? "Answer the first question from this perspective." : "请直接用自己的视角回应前面那件事。"),
     turns.length && !handoff && (en ? "Answer the latest turn. Earlier interpretations can be wrong." : "优先回答对方这一轮的具体请求。前面的解读可以推翻。"),
     input.voice && (en ? "A short spoken reply, at most 30 words." : "电话里用一两句口语回答，40字以内。"),
+    !input.voice && engine === "deepseek" && (compare || elaborate || task) && (en
+      ? "Answer the question first, then one concrete example. Finish in under 125 words. Paraphrase rather than placing a translation in quotation marks."
+      : "先说清关键区别或结论，再用一个具体例子检验。控制在180字以内，完整收束。外语原著用自己的话转述，译意不加引号冒充原话。"),
     !input.voice && !task && !compare && !elaborate && move !== "reframe" && (en
       ? "Offer one thought in under 50 words. Follow the speaker's reason when given. Let uncertainty show in your phrasing. Skip procedural commentary."
       : "从当事人讲过的细节说出自己的看法。说到猜想时语气自然留一点余地。直接接话，省略分析步骤、免责声明和例行反问。80字以内。"),
@@ -243,7 +281,7 @@ export async function composeChat(
       started = true;
     }
   }
-  if (!started) throw new CompletionUnavailable("Empty completion");
+  if (!started) throw new CompletionUnavailable("Empty completion", "empty");
   if (tail) onText(tail);
   return [...refs];
 }

@@ -20,6 +20,9 @@ const names = guests.flatMap(g => [g.short, g.latin, g.latin.split(" ").at(-1)!,
 export function asksPerspective(text: string) {
   const q = text.toLowerCase().trim().replace(/[.!?。！？]+$/, "");
   if (changesTopic(q)) return false;
+  if (/^(?:换你|依你看|在你看来|从你的(?:角度|立场|视角)|换个角度)[，, ]*(?:呢|你?怎么看|你?怎么想|你?会怎么(?:看|说|想|理解)(?:这件事|这事)?|这件事呢)?$/.test(q)
+    || /^(?:那|所以)?你(?:会)?(?:怎么理解|如何看待)(?:刚才)?这件事呢?$/.test(q)
+    || /^(?:what(?:'s| is) your (?:take|view|reading)(?: (?:of|on) (?:this|it|that))?|from your perspective)$/i.test(q)) return true;
   const name = names.find(n => q.includes(n));
   const subject = name ? q.replace(name, /[a-z]/.test(q) ? "you" : "你") : q;
   return /^(?:那|如果是|换成|换作|换|那么)?你[，, ]*(?:呢|怎么看|会怎么看|会怎么说|会怎么想|怎么看这件事|怎么看这事|怎么想|怎么说|的看法呢|觉得呢)(?:呢|呀|啊)?$/.test(subject)
@@ -57,6 +60,44 @@ function continues(scene: ChatMessage[], text: string) {
   return false;
 }
 
+// Preserve the original dilemma. A request to defend, retract or cite a
+// previous answer belongs to that exchange. Keep quoted speech intact.
+function asksPreviousSpeaker(sentence: string) {
+  if (/[「」“”"]/.test(sentence)) return false;
+  if (asksForSource(sentence)) return true;
+  const q = sentence.replace(/^(?:这样说来|这么说|那(?:么)?|所以|现在|这下)[，, ]*/, "");
+  if (/^(?:请|试着)?(?:反驳你自己|只(?:说|复述)我(?:实际|刚才))/.test(q)) return true;
+  if (/^你/.test(q) && /[?？吗呢么]$/.test(q)) {
+    const judgment = /^你(?:刚才|之前|方才|原来|刚刚)?的?(?:那个)?(?:判断|说法|推论|理解|结论|想法|回答|看法|解释|观点|论点)/;
+    return judgment.test(q) || /^你.{0,8}(?:改口|改判|收回|修正|改变看法|还这么想|还这么说|还认为|还会这么|刚才说的)/.test(q);
+  }
+  const english = q.replace(/^(?:so|then|now|given that)[, ]+/i, "");
+  return /^(?:does (?:that|this)|would (?:that|this)) (?:change|alter) your\b/i.test(english)
+    || /^(?:do|would|will|can|could) you (?:still (?:think|say|stand by)|(?:revise|change|retract|defend) your)\b/i.test(english)
+    || /^(?:what about your (?:earlier|previous)|(?:please )?(?:reconsider|retract|defend|challenge) your)\b/i.test(english);
+}
+
+export function sharedAccount(text: string): string {
+  const sentences = text.trim().split(/(?<=[。！？!?；;\n])|(?<=\.)(?=\s+[A-Z])/iu);
+  while (sentences.length && asksPreviousSpeaker(sentences.at(-1)!.trim())) sentences.pop();
+  return sentences.join("").trim();
+}
+
+// A visitor may ask about a concrete detail immediately after changing seats.
+// General prompts to search memory or the notebook stay scoped to this seat.
+function tableDetail(text: string) {
+  return text.length < 80 && detailQuestion(text)
+    && !/手记|笔记|notebook|my notes|换个话题/i.test(text)
+    && /那[张本把件个条只封杯枚辆家次天]|刚才|刚刚|我(?:说过|提过|说的|提到)|它|^颜色呢|^位置呢|\b(?:that|it|earlier|i told you|i mentioned)\b/i.test(text);
+}
+
+// tableHistory sends prior speakers' *user turns* first. An assistant turn
+// before the perspective request means this was already the active seat.
+export function handoffIndex(messages: ChatMessage[]): number {
+  const i = messages.findIndex(m => m.role === "assistant" || asksPerspective(m.content) || tableDetail(m.content));
+  return i > 0 && messages[i].role === "user" ? i : -1;
+}
+
 export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
   let scene: T[] = [];
   for (const line of messages) {
@@ -67,6 +108,7 @@ export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
       if (!/[，,。.!！?？]\s*\S/.test(text)) continue;
     }
     if (scene.length && isCorrection(text)) { scene.push(line); continue; }
+    if (scene.length && !sharedAccount(text)) continue;
     if (isFollowUp(text) || refersToFacts(text) || (scene.length && detailQuestion(text) && text.length < 25)) continue;
     if (scene.length && continues(scene, text)) scene.push(line);
     else scene = [line];
@@ -96,9 +138,10 @@ export function tableHistory(lines: TableLine[], seat: GuestId, question: string
     if (lines[start].role === "user" && changesTopic(lines[start].content)) break;
   }
   const same: ChatMessage[] = lines.slice(start).map(({ role, content, receipt }) => ({ role, content, receipt }));
-  if (!start || !asksPerspective(same[0]?.content ?? question)) return same;
+  const opening = same[0]?.content ?? question;
+  if (!start || !(asksPerspective(opening) || tableDetail(opening))) return same;
 
-  // Cross seats only on an explicit hand-off. A new independent discussion
+  // Cross seats on a hand-off or a reference to a specific detail. A new discussion
   // on an intervening seat supersedes any earlier one.
   const lookups = new Set<TableLine>();
   let begin = start;

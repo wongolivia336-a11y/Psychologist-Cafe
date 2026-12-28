@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { readEvents, PartialReplyError } from "./client";
 import { POST } from "@/app/api/chat/route";
 import { cookie, flashQuota } from "./flash-quota";
 import { deepSeekModel, flash, pro } from "./deepseek";
@@ -191,4 +192,45 @@ it("uses an explicitly supplied personal key even before the shared key is activ
   const reply = await POST(own);
   expect(await reply.text()).toContain('"provider":"deepseek"');
   expect(put).not.toHaveBeenCalled();
+});
+
+describe("stream endings", () => {
+  const beginning = 'data: {"choices":[{"delta":{"content":"一句完整的话。下一句尚未完成"}}]}\n\n';
+  const stop = (reason: string) => 'data: {"choices":[{"delta":{},"finish_reason":"' + reason + '"}]}\n\n';
+  it.each([
+    ["output_limit", stop("length") + "data: [DONE]\n\n"],
+    ["missing_end", ""],
+    ["invalid_frame", "data: {broken\n\n"],
+  ])("preserves safe complete sentences after %s without retrying or signing them", async (reason, tail) => {
+    const log = vi.spyOn(console, "error").mockImplementation(()=>{});
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(beginning + tail));
+    const response = await POST(req());
+    expect(response.status).toBe(200);
+    const events: string[] = [];
+    await expect(readEvents(response.body!, e => {
+      if (e.event === "text") events.push(e.data.text);
+      else if (e.event === "done") events.push("completed");
+    })).rejects.toBeInstanceOf(PartialReplyError);
+    expect(events).toEqual(["一句完整的话。"]);
+    expect(log).toHaveBeenCalledWith("[chat]", "deepseek", reason, "-", "streaming");
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/test-provider-only|broken|一句完整|明信片/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(data!).calls).toBe(1);
+  });
+
+  it("accepts a final stop even if the usage trailer was lost", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(beginning + stop("stop").trimEnd()));
+    const stream = await (await POST(req())).text();
+    expect(stream).toContain("event: done");
+    expect(stream).not.toContain("event: error");
+  });
+
+  it("never preserves a rejected generation as a partial answer", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(()=>{});
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(beginning + stop("content_filter")));
+    const stream = await (await POST(req())).text();
+    expect(stream).toContain("event: error");
+    expect(stream).not.toMatch(/"partial":true|event: done/);
+    expect(log).toHaveBeenCalledWith("[chat]", "deepseek", "filtered", "-", "streaming");
+  });
 });

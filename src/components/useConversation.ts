@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest, type GuestId } from "@/lib/guests";
 import type { ChatMessage, Source, StreamEvent, TurnInput } from "@/lib/ai/contract";
 import { boundedHistory, tableHistory } from "@/lib/ai/perspective";
-import { ask } from "@/lib/ai/client";
+import { ask, PartialReplyError } from "@/lib/ai/client";
 
 type Mode = Extract<StreamEvent, { event: "done" }>["data"]["mode"];
 export type Line = ChatMessage & { view: GuestId; language?: "zh" | "en"; sources?: Source[]; mode?: Mode; recalled?: number };
@@ -96,7 +96,11 @@ export function useConversation(initialView: Guest) {
         setLines([...lines, user, answer]);
       });
     } catch (cause) {
-      if (call && request.signal.aborted) {
+      // Only preserve already filtered complete sentences. A partial answer
+      // has no receipt and cannot become evidence or trusted model history.
+      if (cause instanceof PartialReplyError && answer.content && !request.signal.aborted) {
+        setLines([...lines, user, answer]);
+      } else if (call && request.signal.aborted) {
         setLines(answer.content ? [...lines, user, answer] : [...lines, user]);
       } else {
         setLines(lines);

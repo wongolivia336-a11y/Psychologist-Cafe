@@ -1,5 +1,5 @@
 import type { ChatMessage } from "./contract";
-import { sceneTurns } from "./perspective";
+import { sceneTurns, sharedAccount } from "./perspective";
 import { asksForSource, refersToFacts, isCorrection } from "./intent";
 
 // Keep both ends of a long message. A user may put the request before the story.
@@ -31,6 +31,13 @@ export function compactHistory(chat: ChatMessage[]) {
 // interpretation. Put the speaker's own updates next to the new question,
 // keeping them in a user message, never in the trusted system prompt.
 export function speakerRecord(prior: ChatMessage[], current: string, en: boolean, direction: string) {
+  // Historical imperatives aren't outstanding tasks. This projection is
+  // model-only: factual lookup still has the exact original text.
+  prior = prior.flatMap(m => {
+    if (m.role === "assistant") return [m];
+    const content = sharedAccount(m.content);
+    return content ? [{ ...m, content }] : [];
+  });
   const suffix = direction ? "\n[" + direction + "]" : "";
   if (!prior.length) return [{ role:"user" as const, content:current + suffix }];
 
@@ -46,10 +53,10 @@ export function speakerRecord(prior: ChatMessage[], current: string, en: boolean
     ...account.filter(m => pinned.has(m)).map(m => ({...m, content: excerpt(m.content, 140)})),
     ...prior.slice(boundary),
   ].map((m, i) => {
-    const label = isCorrection(m.content) ? (en ? "Correction takes precedence" : "更正，以此为准")
+    const label = isCorrection(m.content) ? (en ? "Speaker’s updated facts" : "对方确认的最新事实")
       : i === 0 ? (en ? "Initial message" : "起初的话") : (en ? "Update" : "后来补充");
     return label + " · " + m.content;
   });
-  record.push((en ? "Current message" : "现在的话") + " · " + current);
+  record.push((en ? "Current message" : "本轮唯一待答") + " · " + current);
   return [...retained, {role: "user" as const, content:record.join("\n") + suffix}];
 }

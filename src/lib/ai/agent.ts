@@ -137,7 +137,7 @@ export async function runTurn(
   }
   publish(filter.flush());
   if (filter.violations.length) refs = [];
-  if (!sent.trim() && mode === "live" && !filter.violations.length) throw new Error("Empty model response");
+  if (!sent.trim() && mode === "live" && !filter.violations.length) throw new CompletionUnavailable("Empty model response", "empty");
   if (!sent.trim()) {
     mode = "fallback";
     publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");

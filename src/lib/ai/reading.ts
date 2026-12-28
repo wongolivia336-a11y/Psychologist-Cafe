@@ -12,15 +12,23 @@ import type { Chunk, Retrieved } from "../rag/types";
 import type { Persona } from "../personas";
 import type { TurnInput, Source } from "./contract";
 
-import { asksPerspective, sceneTurns } from "./perspective";
+import { asksPerspective, sceneTurns, sharedAccount } from "./perspective";
 import { activeMessages, asksForSource, isFollowUp } from "./context";
 
 export function retrievalQuery(input: TurnInput) {
   const user = activeMessages(input.messages).filter(m => m.role === "user");
   const current = user.at(-1)!.content;
   const prior = isFollowUp(current) ? sceneTurns(user.slice(0, -1)) : [];
-  const follow = asksPerspective(current) && mentionedAuthors(current).length;
-  const topic = prior.length ? [prior[0].content.length > 420 ? prior[0].content.slice(0, 240) + " " + prior[0].content.slice(-180) : prior[0].content, prior.length > 1 && prior.at(-1)!.content.slice(-180), follow && current.slice(-420)].filter(Boolean).join(" ") : current.slice(-420);
+  // "Same story, explain X" is a new reading request. Retain its subject
+  // even when the author isn't named, and keep stale instructions out.
+  const follow = asksPerspective(current) && (mentionedAuthors(current).length || asksForOriginals(current)
+    || /[《》]|概念|区别|解释|比较|\b(?:explain|compare|distinguish|difference)\b/i.test(current));
+  const first = prior.length ? sharedAccount(prior[0].content) : "";
+  const topic = prior.length ? [
+    first.length > 420 ? first.slice(0, 240) + " " + first.slice(-180) : first,
+    prior.length > 1 && sharedAccount(prior.at(-1)!.content).slice(-180),
+    follow && current.slice(-420),
+  ].filter(Boolean).join(" ") : current.slice(-420);
   // Objects should inform a reference to them, never steer the next independent subject.
   const situated = /桌上|这个|这张|这件|物件|颜色|照片|this (?:object|photo)|on the table|colou?r/i.test(current);
   return [topic, situated && input.memory?.object, situated && input.dish?.colors.join(" ")]
@@ -43,8 +51,8 @@ function distinctSections(hits: Retrieved[]) {
 // Subject headings from the two volumes of Logische Untersuchungen narrow a lexical
 // tie. Keep the best global hit as well when a question crosses investigations.
 const headings: [string, RegExp][] = [
-  ["Prolegomena", /逻辑|规律|psychologism|规范科学|相对主义|心理主义|矛盾律|思维经济/],
-  ["VI. Untersuchung", /范畴|充实|代现|明见|感性直观|知觉判断|客体化/],
+  ["VI. Untersuchung", /范畴|充实|代现|明见|感性直观|知觉判断|客体化|fulfil(?:l)?ment/i],
+  ["Prolegomena", /逻辑(?!研究)|规律|psychologism|规范科学|相对主义|心理主义|矛盾律|思维经济/],
   ["V. Untersuchung", /意向|行为|意识|表象|质料|质性|内知觉/],
   ["IV. Untersuchung", /语法|悖谬|无意义|不成句|荒谬|独立含义/],
   ["III. Untersuchung", /整体|部分|依赖|奠基/],
@@ -114,8 +122,12 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
 
   // Score editor notes separately. A common single character in a German OCR chunk or a
   // Chinese card is not evidence. Use text overlap to find scenes missing from the tags.
-  const terms = substantive(query);
-  const scored: Retrieved[] = scoreConcepts(cards, query).map<Retrieved>(({ card, score }) => {
+  // A book title can name the shelf without naming the subject being
+  // discussed. Keep it in work search, but rank concepts by the actual ask.
+  const subject = query.replace(/《[^》]+》/g, " ").trim();
+  const focus = subject.length > 5 ? subject : query;
+  const terms = substantive(focus);
+  const scored: Retrieved[] = scoreConcepts(cards, focus).map<Retrieved>(({ card, score }) => {
     const { tf: _tf, vec: _vec, len: _len, ...rest } = card;
     const matches = terms.filter(t => rest.text.includes(t) || rest.question?.includes(t)).length;
     const vector = hits.findIndex(hit => hit.id === card.id && hit.via.includes("vector"));
@@ -136,7 +148,7 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
   // Use additional passages only when the question actually calls for original sources.
   const scholarly = asksForOriginals(query);
   const originalHits = distinctSections(hits.filter(h => h.meta.license === "public-domain" && parseLabel(h.section)));
-  const unit = headings.find(([, pattern]) => pattern.test(query))?.[0];
+  const unit = headings.find(([, pattern]) => pattern.test(focus))?.[0];
   const within = unit ? originalHits.filter(h => parseLabel(h.section)?.unit === unit) : [];
   const originals = distinctSections([...within.slice(0, 1), ...originalHits]);
   const primary = scholarly && (!top || top.philosopher === "husserl" || !!unit || /胡塞尔|原著|原文/.test(query));

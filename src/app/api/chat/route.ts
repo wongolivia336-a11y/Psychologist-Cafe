@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { requestSchema } from "@/lib/ai/contract";
+import { CompletionUnavailable } from "@/lib/ai/chat-completions";
 import { runTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
 import { checkLimit, clientIp, limitResponse } from "@/lib/ratelimit";
@@ -85,7 +86,9 @@ export async function POST(req: NextRequest) {
   const ready = new Promise<FlashLimit | undefined>(resolve => { release = resolve; });
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let started = false;
       function send(event: string, data: unknown) {
+        if (event === "text") started = true;
         release();
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
@@ -96,12 +99,24 @@ export async function POST(req: NextRequest) {
           release(error);
           return;
         }
+        if (error instanceof CompletionUnavailable && !signal.aborted) {
+          const { code, status } = error;
+          const partial = started && ["missing_end", "output_limit", "invalid_frame", "stream_read", "deadline"].includes(code);
+          const en = input.language === "en";
+          console.error("[chat]", engine, code, status ?? "-", started ? "streaming" : "before_text");
+          if (partial) {
+            send("error", { partial: true, message: code === "output_limit"
+              ? (en ? "Reply reached its limit. The completed sentences are still here." : "这次回答到了长度上限，已保留说完的部分。")
+              : (en ? "Reply interrupted. The completed sentences are still here." : "回答中断，已保留说完的部分。") });
+            return;
+          }
+        }
         if (personal && !signal.aborted) {
           send("error", { message: input.language === "en" ? "Personal Flash call failed. Check your key and balance." : "个人 Flash 调用失败，请检查密钥和余额。" });
           return;
         }
         if (!signal.aborted) {
-          console.error("[chat]", error instanceof Error ? error.name : "failed");
+          if (!(error instanceof CompletionUnavailable)) console.error("[chat]", "unexpected", started ? "streaming" : "before_text");
           send("error", { message: input.language === "en" ? "The reply was interrupted. Please try again." : "这句话没接上，可以再试一次。" });
         }
       } finally {
