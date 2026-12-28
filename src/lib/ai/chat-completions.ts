@@ -7,9 +7,9 @@ import { localRequest } from "../local-worker";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
 import { dialogueFrame, turnStyle } from "../prompt";
-import { conversationalMove } from "./style";
+import { conversationalMove, lens } from "./style";
 import { history } from "./history";
-import { asksPerspective } from "./perspective";
+import { asksPerspective, isFollowUp } from "./perspective";
 import type { TurnInput } from "./contract";
 
 const delta = z.object({ choices: z.array(z.object({
@@ -171,7 +171,17 @@ export async function composeChat(
       : "称对方为你。抓住原话中的一个细节讲出理由。未知的动机保持未知，推断用假设语气，不添加场景。只写两三句口语，合计80字以内。"),
     reference.length && (en ? "Mark borrowed ideas with [1], [2] etc." : "使用材料请在句末标序号。"),
   ].filter(Boolean).join(" ");
-  const messages = [
+  // A small model tends to treat its own guesses about another person as
+  // confirmations. For a fresh assessment, reason from the account alone.
+  // Keep the reply in context when the person is reacting to our words.
+  const reassess = interpersonal && engine === "llama.cpp" && turns.length > 0 && move === "observe"
+    && !reference.length && !input.voice && !elaborate && !en && !isFollowUp(question) && question.length >= 12
+    && !/你说|你刚|刚才你|你的|那句|你指|你认为|你觉得|同意|反驳|这句话|什么意思|举例|继续|为什么|改口/.test(question);
+  const messages = reassess ? [
+    {role:"system",content:"你是读者的哲学对谈者。" + lens(speaker, false) + "把意图留作未知量。对方明确说过的理由和更正优先。"},
+    ...speakerRecord(transcript.filter(m => m.role === "user"), current.content, false,
+      focus + "想象动机不同的人都可能这样做。仅靠行为无法确定动机，你会如何回应对方的困惑？直接用第二人称回答最后一问，80字以内。"),
+  ] : [
     {role:"system", content:system},
     ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
   ];

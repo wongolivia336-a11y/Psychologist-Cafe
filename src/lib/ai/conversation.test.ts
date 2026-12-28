@@ -185,3 +185,25 @@ it("relays a scene on explicit seat changes and keeps other replies, notes and n
     expect(tableHistory([lines[0], { ...lines[1], mode }], "lacan", "那你呢？")).toEqual([]);
   }
 });
+
+it("lets the speaker revisit a relationship without repeating the model's old guess", async () => {
+  const req = input("husserl","姐姐寄给我两份相同的礼物。");
+  const claim = "她在秘密准备一场比赛。";
+  req.messages.push({role:"assistant", content:claim, receipt:signReply(getPersona("husserl")!,claim)},
+    user("其实她用了两个不同的收件人名字。这个差别说明什么？"));
+  const model = reply("这两个名字指向同一个人吗？");
+  vi.spyOn(reading,"selectReadings").mockResolvedValueOnce({sources:[],ranking:"local",encoded:false});
+  expect((await run(req)).done.mode).toBe("live");
+  const payload = JSON.parse(String(model.mock.calls[0][1].body));
+  expect(payload.messages.at(-1).content).toContain("礼物");
+  expect(payload.messages.at(-1).content).toContain("收件人");
+  expect(JSON.stringify(payload)).not.toContain(claim);
+});
+
+it("never labels an entirely filtered answer as generated dialogue", async () => {
+  reply("你真棒！");
+  const result = await run(input("lacan","今天下雨。"));
+  expect(result.done.mode).toBe("fallback");
+  expect(result.done.provider).toBeUndefined();
+  expect(result.text).not.toContain("你真棒");
+});

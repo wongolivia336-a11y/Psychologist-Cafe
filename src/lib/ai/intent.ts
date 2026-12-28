@@ -17,7 +17,7 @@ export function asksToRemember(text: string) {
 }
 
 export function isCorrection(text: string) {
-  return /^(?:actually\b|i meant\b|correction\b|no,|you (?:misunderstood|got that wrong)|i (?:did not|didn['’]t|never)\b|其实(?:是|我(?:在|是|没|只是|已经))|(?:刚|刚刚|后来|才)(?:看|查|问|核实|发现|确认).{0,14}(?:才知道|原来|其实|的是|发现)|我不是.{1,20}[，。]|(?:我)?(?:刚才|之前)?.{0,5}说的?(?:只是|是)(?:假设|举例|个比方|如果)|我说反了|弄反了|记反了|我弄错了|原来是|(?:我)?(?:刚才)?说错了|不对|更正|纠正一下|你(?:误会|弄错|搞错|说错|记错|理解错)|(?:可|但|可是|但是)?我(?:没(?:有)?|并没|从未|并未|根本没)|不是.{1,24}[，,]是)/i.test(text.trim());
+  return /^(?:actually\b|i meant\b|correction\b|no,|you (?:misunderstood|got that wrong)|i (?:did not|didn['’]t|never)\b|其实(?:是|我(?:在|是|没|只是|已经))|(?:刚|刚刚|后来|才)(?:看|查|问|核实|发现|确认).{0,14}(?:才知道|原来|其实|的是|发现)|我不是.{1,20}[，。]|(?:我)?(?:刚才|之前)?.{0,5}说的?(?:只是|是)(?:假设|举例|个比方|如果)|我说反了|弄反了|记反了|我弄错了|原来是|(?:我)?(?:刚才)?说(?:错了|得不(?:够)?准)|不对|更正|纠正一下|你(?:误会|弄错|搞错|说错|记错|理解错)|(?:可|但|可是|但是)?我(?:没(?:有)?|并没|从未|并未|根本没)|不是.{1,24}[，,]是)/i.test(text.trim());
 }
 
 export function factsOnly(text: string) {
