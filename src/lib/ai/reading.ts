@@ -92,8 +92,9 @@ export async function prepareReadings(persona: Persona, input: TurnInput, signal
   const query = retrievalQuery(input);
   const current = input.messages.at(-1)!.content;
   const named = mentionedAuthors(current);
-  const authors = named.length > 1 || (named.length && asksPerspective(current))
-    ? named : persona.id === "all" ? mentionedAuthors(query) : [];
+  // The chosen seat speaks. A named author determines which shelf to look in,
+  // including when a short follow-up inherits the subject of the question.
+  const authors = named.length ? named : mentionedAuthors(query);
   const scope: string[] = authors.length ? authors : persona.corpus;
   const en = input.language === "en";
   const requested = workSearch(query, en, scope);

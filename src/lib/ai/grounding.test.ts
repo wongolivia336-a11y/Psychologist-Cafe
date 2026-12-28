@@ -135,6 +135,20 @@ describe("hand-off and context budget", () => {
     expect(text).toMatch(/肩膀|慌张/);
     expect(text).not.toContain("我遇到");
   });
+  it.each(["beauvoir", "zizek", "merleau-ponty", "husserl"])("looks up an explicitly named author from %s and on follow-up", async id => {
+    const input = body("请用一个生活中的例子解释拉康的镜像阶段。");
+    input.personaId = id;
+    const examples = new Set<string>();
+    for (let round = 0; round < 2; round++) {
+      const frames: StreamEvent[] = [];
+      await runTurn(getPersona(id)!,input,new AbortController().signal,e=>frames.push(e));
+      expect(frames.find(e=>e.event==="sources")?.data[0]).toMatchObject({section:"镜像阶段",author:"雅克·拉康",used:true});
+      const content = frames.filter(f=>f.event==="text").map(f=>f.data.text).join("");
+      examples.add(content);
+      input.messages.push({role:"assistant",content},user("再举个例子"));
+    }
+    expect(examples.size).toBe(2);
+  });
 });
 
 describe("local controls", () => {

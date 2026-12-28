@@ -68,4 +68,10 @@ for (const color of ["绿色", ""]) {
   const detail = await turn("husserl", "刚才我说的纽扣是什么颜色的，放在哪里？");
   assert.equal(detail.content, (color || "你没提到颜色") + "，抽屉里。");
 }
+lines.length = 0;
+const named = await turn("beauvoir", "请用一个生活中的例子解释拉康的镜像阶段。");
+assert(named.sources?.some(s => s.used && s.section === "镜像阶段" && s.author.includes("拉康")));
+const more = await turn("beauvoir", "再举个例子");
+assert(more.sources?.some(s => s.used && s.section === "镜像阶段"));
+assert.notEqual(named.content, more.content);
 console.log("Grounding replay passed.");
