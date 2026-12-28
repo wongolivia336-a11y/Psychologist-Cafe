@@ -105,6 +105,30 @@ export function chatTemplate(messages: Message[]) {
   ).join("") + "<|im_start|>assistant\n<think>\n\n</think>\n\n";
 }
 
+// Check the actual tokenizer: one character can occupy several tokens.
+// Drop generated history first. Shorten long turns from the middle so that
+// the opening account and the current question both survive a tight budget.
+export function fitPrompt(model: Pick<Model, "tokenize">, messages: Message[], prefix: string) {
+  let turns = messages;
+  const encode = () => model.tokenize(chatTemplate(turns) + prefix, true);
+  const fits = (tokens: Uint32Array) => tokens.length + maxNew <= 1024;
+  let tokens = encode();
+  if (fits(tokens)) return tokens;
+  turns = turns.filter(m => m.role !== "assistant");
+  tokens = encode();
+  for (let limit = 320; !fits(tokens) && limit >= 40; limit /= 2) {
+    turns = turns.map(m => {
+      if (m.role === "system") return m;
+      const chars = [...m.content];
+      if (chars.length <= limit) return m;
+      const half = limit / 2;
+      return { role: m.role, content: chars.slice(0, half).join("") + "…" + chars.slice(-half).join("") };
+    });
+    tokens = encode();
+  }
+  return tokens;
+}
+
 // Share immutable weights only. Each conversation has a fresh KV cache.
 // On a busy single-core instance, keep serving the library without a queue.
 export async function* embedded(messages: Message[], signal: AbortSignal, prefix = "", concise = false) {
@@ -113,7 +137,7 @@ export async function* embedded(messages: Message[], signal: AbortSignal, prefix
   try {
     const { lib, model } = await prepareEmbedded();
     signal.throwIfAborted();
-    const prompt = model.tokenize(chatTemplate(messages) + prefix, true);
+    const prompt = fitPrompt(model, messages, prefix);
     if (prompt.length + maxNew > 1024) throw Error("context");
     const context = new lib.AddonContext(model, { contextSize: 1024, batchSize: batch, sequences: 1, threads: 1 });
     const sampler = new lib.AddonSampler(model);

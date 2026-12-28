@@ -1,3 +1,4 @@
+import { compactHistory, excerpt, personalReading } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
 import { embedded } from "./embedded";
@@ -128,16 +129,38 @@ export async function composeChat(
   if (engine === "embedded" && !scene) {
     const chat = history(persona, input);
     const current = chat.pop()!;
+    const reading = !soft && card?.question !== current.content && personalReading(persona, input);
+    if (reading) {
+      // The small CPU model often invents an event even when asked only to
+      // paraphrase. In this narrow path it ranks two grounded interpretations.
+      const [a, b] = reading.options;
+      const messages = [
+        { role: "system", content: lens(speaker, en) + (en
+          ? " Pick the reading closest to the speaker’s dilemma. Answer A or B only."
+          : "根据这段经历，选择更贴近对方困惑的一种追问。只输出字母 A 或 B。") },
+        { role: "user", content: reading.story + "\nA. " + a + "\nB. " + b },
+      ];
+      for await (const chunk of smallModel(messages, signal)) {
+        if (!chunk.trim()) continue;
+        const choice = chunk.trim().toUpperCase()[0];
+        if (/^[AB]$/.test(chunk.trim().toUpperCase())) {
+          onText(choice === "A" ? a : b);
+          return [];
+        }
+        break;
+      }
+      throw new CompletionUnavailable("invalid reading");
+    }
     if (correction && !soft) {
       // Keep the new fact next to the speaker's original words. With a short
       // context even a single old assistant interpretation tends to resurface.
-      const prior = chat.filter(m => m.role === "user").at(-1)?.content.slice(-240);
+      const prior = compactHistory(chat).filter(m => m.role === "user").map(m => m.content).join("\n");
       const instruction = en
         ? "Accept your friend's correction. Say what you got wrong and how the new fact changes the situation. Use two short sentences. No advice."
         : "朋友刚刚纠正了你。先说清对方的真实理由，再说这个事实改变了你的哪个判断。用两句口语，不给建议。";
       const update = [
         prior && (en ? "Earlier: " : "之前说：") + prior,
-        (en ? "Correction: " : "更正：") + current.content.slice(-420),
+        (en ? "Correction: " : "更正：") + excerpt(current.content, 420),
       ].filter(Boolean).join("\n");
       const messages = [{role: "system", content: instruction}, {role: "user", content: update}];
       for await (const chunk of smallModel(messages, signal, en ? "You" : "原来你", true)) onText(chunk);
@@ -166,8 +189,8 @@ export async function composeChat(
     ].filter(Boolean).join("\n");
     const short = [
       {role: "system", content: instructions},
-      ...chat.slice(-2).map(m => ({role: m.role, content: m.content.slice(-180)})),
-      {role: "user", content: current.content.slice(-750)},
+      ...compactHistory(chat),
+      {role: "user", content: excerpt(current.content, 560)},
     ];
     const personal = !chat.length && !task && !soft && !concept && move === "observe"
       && (en ? /\b(i|my|me)\b/i : /我/).test(current.content);

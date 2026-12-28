@@ -1,3 +1,4 @@
+import { personalReading } from "./grounding";
 import { exampleNumber } from "./context";
 import { guests } from "../guests";
 import type { Persona } from "../personas";
@@ -10,6 +11,8 @@ export function localReply(guest: Persona, input: TurnInput, sources: Retrieved[
   const response = (text: string, refs: string[] = []) => ({ text, refs });
   const first = sources[0];
   const en = input.language === "en";
+  const reading = !soft && !sources.length && personalReading(guest, input);
+  if (reading) return response(reading.options[0]);
   if (first?.meta.license === "reading-guide") {
     const { title, author } = first.meta;
     return response([author, title, first.section].join(" · ") + "\n\n" + first.text, ["1"]);

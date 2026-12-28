@@ -12,15 +12,15 @@ import type { Chunk, Retrieved } from "../rag/types";
 import type { Persona } from "../personas";
 import type { TurnInput, Source } from "./contract";
 
-import { asksPerspective } from "./perspective";
+import { asksPerspective, sceneTurns } from "./perspective";
 import { activeMessages, asksForSource, isFollowUp } from "./context";
 
 export function retrievalQuery(input: TurnInput) {
   const user = activeMessages(input.messages).filter(m => m.role === "user");
   const current = user.at(-1)!.content;
-  const prior = isFollowUp(current) ? user.slice(0, -1).reverse().find(m => !isFollowUp(m.content)) : undefined;
+  const prior = isFollowUp(current) ? sceneTurns(user.slice(0, -1)) : [];
   const follow = asksPerspective(current) && mentionedAuthors(current).length;
-  const topic = prior ? [prior.content.slice(-420), follow && current.slice(-420)].filter(Boolean).join(" ") : current.slice(-420);
+  const topic = prior.length ? [prior[0].content.length > 420 ? prior[0].content.slice(0, 240) + " " + prior[0].content.slice(-180) : prior[0].content, prior.length > 1 && prior.at(-1)!.content.slice(-180), follow && current.slice(-420)].filter(Boolean).join(" ") : current.slice(-420);
   // Objects should inform a reference to them, never steer the next independent subject.
   const situated = /桌上|这个|这张|这件|物件|颜色|照片|this (?:object|photo)|on the table|colou?r/i.test(current);
   return [topic, situated && input.memory?.object, situated && input.dish?.colors.join(" ")]

@@ -7,6 +7,9 @@ export function isInterruption(words: string, final: boolean, playback: string) 
   const heard = normalize(words);
   if (!heard) return false;
   const reference = normalize(playback);
+  // A final standalone command wins over a substring of a longer reply.
+  // While recognition is still partial, let the echo filter do its work.
+  if (final && heard !== reference && /^(停|等下|等等|慢点|打住|stop|wait)$/i.test(heard)) return true;
   if (reference.includes(heard)) return false;
   if (/^(停|不|等下|等等|慢点|打住|stop|wait|no)$/i.test(heard)) return true;
   if (!final && heard.length < (/\p{Script=Han}/u.test(heard) ? 2 : 3)) return false;

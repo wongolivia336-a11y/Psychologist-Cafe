@@ -5,9 +5,10 @@ import { englishNotes } from "@/lib/english-notes";
 import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest } from "@/lib/guests";
 import { drawQuestion, type Concept } from "@/lib/library";
+import { changesTopic, asksPerspective } from "@/lib/ai/perspective";
 import { recallNotes, rememberRequest, remember } from "@/lib/notes";
 import { detectCrisis } from "@/lib/safety";
-import { developPhoto, type Photo } from "@/lib/photo";
+import { canDescribePhoto, developPhoto, type Photo } from "@/lib/photo";
 import { Icon } from "./Icon";
 import Header from "./Header";
 import RoundTable from "./RoundTable";
@@ -42,13 +43,23 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   const saveText = rememberRequest(draft);
   const [skipped, skip] = useState<string[]>([]);
   function matchNotes(text: string) {
-    if (!recall || !text.trim() || rememberRequest(text)) return [];
+    if (!recall || !text.trim() || rememberRequest(text) || asksPerspective(text)) return [];
     return recallNotes(notes, guest.id, text).filter(n => !skipped.includes(n.id) && n.text !== text.trim());
   }
   const matched = matchNotes(draft);
+  function contextFor(words: string, relevant = matchNotes(words)) {
+    if (changesTopic(words)) {
+      upload.current?.abort();
+      show(null);
+      place(null);
+      skip([]);
+      return { notes: [] };
+    }
+    return { memory, dish: photo?.dish, notes: relevant.map(n => n.text) };
+  }
   const call = useVoiceCall(guest.id, lines.length, (words, spoken, delta) => {
     const relevant = spoken ? matchNotes(words) : matched;
-    return send(words, { memory, dish: photo?.dish, notes: relevant.map(n => n.text) }, { spoken, delta });
+    return send(words, contextFor(words, relevant), { spoken, delta });
   }, stop);
   const pending = call.phase && call.pending ? call.heard : "";
   const active = lines.length > 0 || !!(call.phase && call.mini && pending);
@@ -121,7 +132,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
   function fill(value: string, view = guest) {
     if (busy) return;
     voice.cancel();
-    if (draft && !backup) backupDraft({ text: draft, view: guest });
+    if (!backup) backupDraft({ text: draft, view: guest });
     setQuiet(false);
     skip([]);
     if (view.id !== guest.id) call.hangup();
@@ -148,7 +159,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
       return;
     }
     const turn = call.phase && call.meter ? call.type(draft)
-      : send(draft, { memory, dish: photo?.dish, notes: matched.map(n => n.text) });
+      : send(draft, contextFor(draft, matched));
     void turn?.then(complete => { if (complete) { skip([]); backupDraft(undefined); } });
   }
 
@@ -219,7 +230,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                       <button type="button" aria-label={t("更多", "More")} className="plus" aria-expanded={more} disabled={busy}
                         onClick={() => expand(!more)}><Icon name="plus" size={20}/></button>
                       {more && <div className="extra-actions">
-                        <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>{t("照片", "Photo")}</button>
+                        <button type="button" disabled={uploading} onClick={() => { expand(false); file.current?.click(); }}><Icon name="photo"/>{canDescribePhoto ? t("上传识图", "Upload to describe") : t("照片取色", "Photo colors")}</button>
                         <button type="button" onClick={() => { expand(false); setPicking(true); }}><Icon name="box"/>{t("物件", "Object")}</button>
                         {!call.phase && <>
                           <button type="button" onClick={() => { expand(false); setShelf(true); }}><Icon name="speaker"/>{t("试听声线", "Voices")}</button>
@@ -250,7 +261,7 @@ export default function Desk({ initialView, cards, originalCount }: Props) {
                             disabled={uploading} onClick={() => { expand(false); notify(""); call.start(); }}>
                             <Icon name="wave" size={24}/><span>{t("语音聊", "Talk")}</span>
                           </button>
-                          : <button key="send" type="submit" className="send" aria-label={t("发送", "Send")} disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
+                          : <button key="send" type="submit" className="send" aria-label={saveText ? t("写入手记", "Save note") : t("发送", "Send")} disabled={!draft.trim() || uploading}><Icon name="send" size={21}/></button>}
                     </div>
                   </div>}
                 </div>
