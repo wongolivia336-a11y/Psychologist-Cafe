@@ -39,6 +39,7 @@ async function turn(view: GuestId, content: string) {
 for (const correct of [false, true]) {
   lines.length = 0;
   const first = await turn("beauvoir", story);
+  assert.equal(first.mode, "live");
   assert.match(first.content, /旧词典/);
   assert.doesNotMatch(first.content, /撕|红色/);
   if (correct) {
@@ -49,6 +50,7 @@ for (const correct of [false, true]) {
     assert.match((await turn("beauvoir", "这句是原话吗？")).content, /你提供的信息/);
   }
   const other = await turn("lacan", correct ? "那你怎么看呢？" : "那你呢？");
+  assert.equal(other.mode, "live");
   assert.match(other.content, /旧词典/);
   assert.doesNotMatch(other.content, /原话吗|撕|我呢/);
   assert.notEqual(first.content, other.content);
@@ -57,6 +59,7 @@ for (const correct of [false, true]) {
   assert.equal(answer.content, "蓝色，旧词典里。");
 }
 const concept = await turn("lacan", "换个话题。请用一个生活中的例子解释拉康的镜像阶段。");
+assert.equal(concept.mode, "live");
 assert.match(concept.content, /完整.*形象/);
 assert(concept.sources?.some(s => s.section === "镜像阶段" && s.used && s.license === "original-summary"));
 assert.match((await turn("lacan", "这句话是原话吗？")).content, /编辑札记/);
@@ -70,8 +73,10 @@ for (const color of ["绿色", ""]) {
 }
 lines.length = 0;
 const named = await turn("beauvoir", "请用一个生活中的例子解释拉康的镜像阶段。");
+assert.equal(named.mode, "live");
 assert(named.sources?.some(s => s.used && s.section === "镜像阶段" && s.author.includes("拉康")));
 const more = await turn("beauvoir", "再举个例子");
+assert.equal(more.mode, "live");
 assert(more.sources?.some(s => s.used && s.section === "镜像阶段"));
 assert.notEqual(named.content, more.content);
 console.log("Grounding replay passed.");

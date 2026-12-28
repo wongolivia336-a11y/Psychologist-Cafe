@@ -35,6 +35,7 @@ export function isFollowUp(text: string) {
   if (/^(?:(?:能不能|可以)?(?:换个问法|换个角度|重新提问)[吗呢吧]?|(?:(?:can|could) (?:we|you) )?(?:reframe (?:it|this|that)|ask (?:it|this|that) differently))$/i.test(prompt)) return true;
   if (/^[a-z]/.test(prompt)) return /^(?:(?:could you|can you|please) )?(?:another(?: one)?|give (?:me |us )?(?:an?|another|one more) example|(?:one more|another|an) example|why|how so|go on|tell me more|say more|explain(?: that)?|what do you mean|in (?:plain|simple) (?:english|words))(?:$|\s+(?:for that|is that|that|this|you|can|in|please|from|he|she|it|i|about that)\b)/i.test(prompt);
   if (mentionedAuthors(text).length || /关于|比方说|换个话题|我想聊/.test(text)) return false;
+  if (/^(?:再|更|说得|讲得|能否|可否|能不能|可以)*(?:具体|详细|简单|清楚|直白|明白)(?:一?[点些]|点儿)?(?:吗|呢|吧)?$/.test(prompt)) return true;
   if (/^(?:说得有点抽象|还是没懂|太抽象了?|再举|换个例子|换种说法|还有别的例子|再说具体点|换个场景)/.test(text)) return true;
   const rest = text.replace(/[\s，,？！？!。?]/g, "")
     .replace(/能不能|可不可以|怎么理解|什么意思|为什么|没听懂|不同的|说法|这个|这种|然后|还有|后来|刚才|可以|能否|具体|接着|继续|详细|一点|一个|比如|解释|展开|例子|举例|什么|怎么|换个|别的|另一种|日常|场景|人话|通俗|简单|还没懂|那|它|再|请|能|多|个|呢|吗|吧|说|讲|举/g, "");
@@ -42,8 +43,20 @@ export function isFollowUp(text: string) {
 }
 
 
-// Treat a discussion as the user's account plus amendments. Lookups and
-// prompts about the previous answer never become the account themselves.
+// Preserve a speaker's additions across a hand-off. A time marker alone
+// is weak evidence, so also look for a pronoun, an explicit continuation
+// or a shared subject. Independent questions start a new scene.
+function continues(scene: ChatMessage[], text: string) {
+  if (/^(?:补充|再补|还有个细节|还有一点|后来|结果|其实|可是|不过|但|而且|刚刚|当时|另外一点|说回|那天|那时|对了|刚才|then\b|but\b|in fact\b|it turns out|one more thing|as it happens)/i.test(text)) return true;
+  if (/^(?:他|她|它|这件|那件|这次|那次|he |she |it |they |that |those )/i.test(text)) return true;
+  const prior = scene.slice(-3).map(m => m.content.toLowerCase()).join("\n");
+  for (const m of text.toLowerCase().matchAll(/(?=([\p{Script=Han}]{2}))|[a-z]{4,}/gu)) {
+    const term = m[1] || m[0];
+    if (!/^[我你他的了在是不也又和有都还让把给会想]|[的了是吗呢]|^(?:this|that|with|what|have|from|just|when|your|about|think|would)$/.test(term) && prior.includes(term)) return true;
+  }
+  return false;
+}
+
 export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
   let scene: T[] = [];
   for (const line of messages) {
@@ -53,8 +66,10 @@ export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
       scene = [];
       if (!/[，,。.!！?？]\s*\S/.test(text)) continue;
     }
-    if (scene.length && isCorrection(text)) scene.push(line);
-    else if (!isFollowUp(text) && !refersToFacts(text) && !(scene.length && detailQuestion(text) && text.length < 25)) scene = [line];
+    if (scene.length && isCorrection(text)) { scene.push(line); continue; }
+    if (isFollowUp(text) || refersToFacts(text) || (scene.length && detailQuestion(text) && text.length < 25)) continue;
+    if (scene.length && continues(scene, text)) scene.push(line);
+    else scene = [line];
   }
   return scene;
 }
@@ -63,8 +78,11 @@ export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
 // recent chatter. Keep the original order and the signed assistant messages.
 export function boundedHistory<T extends ChatMessage>(lines: T[], limit = 30): T[] {
   if (lines.length <= limit) return lines;
+  if (limit < 1) return [];
   const scene = sceneTurns(lines);
-  const pins = new Set([scene[0], scene.at(-1)].filter(Boolean));
+  const amendment = scene.slice().reverse().find(m => isCorrection(m.content));
+  const pins = new Set([scene.at(-1), scene[0], amendment].filter(Boolean).slice(0, limit));
+  if (pins.size === limit) return lines.filter(m => pins.has(m));
   const tail = lines.filter(m => !pins.has(m)).slice(-(limit - pins.size));
   const keep = new Set([...pins, ...tail]);
   return lines.filter(m => keep.has(m));

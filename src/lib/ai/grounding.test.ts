@@ -114,26 +114,26 @@ describe("hand-off and context budget", () => {
     await composeChat("embedded",guest,body(...chat,lookup),[],false,new AbortController().signal,vi.fn());
     expect(vi.mocked(embedded).mock.calls[0][0].some(m=>m.content.includes(story))).toBe(true);
   });
-  it("keeps speaker text out of system instructions and excludes invented output", async () => {
-    vi.mocked(embedded).mockImplementationOnce(async function*(){yield "你撕掉了票。";});
+  it("delivers the actual model stream, without ranking prewritten replies", async () => {
+    const pieces = ["此处是模型", "临时组织的追问。"];
+    vi.mocked(embedded).mockImplementationOnce(async function*(){yield* pieces;});
     const frames: StreamEvent[]=[];
     await runTurn(guest,body(story,"那你呢？"),new AbortController().signal,e=>frames.push(e));
-    expect(vi.mocked(embedded).mock.calls[0][0][0].content).not.toContain("电影票");
-    const reply = frames.filter(f=>f.event==="text").map(f=>f.data.text).join("");
-    expect(reply).toContain("旧词典");
-    expect(reply).not.toMatch(/撕|我呢/);
-    expect(frames.at(-1)?.data).toMatchObject({mode:"fallback"});
+    const prompt = vi.mocked(embedded).mock.calls[0][0];
+    expect(prompt[0].content).not.toContain("电影票");
+    expect(prompt.at(-1)?.content).toContain(story);
+    expect(JSON.stringify(prompt)).not.toMatch(/只输出字母|A or B/);
+    expect(frames.filter(f=>f.event==="text").map(f=>f.data.text).join("")).toBe(pieces.join(""));
+    expect(frames.at(-1)?.data).toMatchObject({mode:"live"});
   });
-  it("grounds teaching in the example and distinguishes a reading note from a quote", async () => {
+  it("uses a reading as evidence and streams a newly generated example", async () => {
     const input = body("换个话题。请用一个生活中的例子解释拉康的镜像阶段。");
     const frames: StreamEvent[]=[];
+    vi.mocked(embedded).mockImplementationOnce(async function*(){yield "镜中的舞步和脚下的踉跄。[1]";});
     await runTurn(guest,input,new AbortController().signal,e=>frames.push(e));
-    expect(embedded).not.toHaveBeenCalled();
+    expect(vi.mocked(embedded).mock.calls[0][0][0].content).toContain("镜像阶段");
     expect(frames.find(e=>e.event==="sources")?.data[0]).toMatchObject({section:"镜像阶段",used:true,license:"original-summary"});
-    const text = frames.filter(f=>f.event==="text").map(f=>f.data.text).join("");
-    expect(text).toMatch(/完整.*形象/);
-    expect(text).toMatch(/肩膀|慌张/);
-    expect(text).not.toContain("我遇到");
+    expect(frames.filter(f=>f.event==="text").map(f=>f.data.text).join("")).toBe("镜中的舞步和脚下的踉跄。");
   });
   it.each(["beauvoir", "zizek", "merleau-ponty", "husserl"])("looks up an explicitly named author from %s and on follow-up", async id => {
     const input = body("请用一个生活中的例子解释拉康的镜像阶段。");
@@ -141,6 +141,7 @@ describe("hand-off and context budget", () => {
     const examples = new Set<string>();
     for (let round = 0; round < 2; round++) {
       const frames: StreamEvent[] = [];
+      vi.mocked(embedded).mockImplementationOnce(async function*(){yield "新例子" + round + "。[1]";});
       await runTurn(getPersona(id)!,input,new AbortController().signal,e=>frames.push(e));
       expect(frames.find(e=>e.event==="sources")?.data[0]).toMatchObject({section:"镜像阶段",author:"雅克·拉康",used:true});
       const content = frames.filter(f=>f.event==="text").map(f=>f.data.text).join("");
@@ -148,6 +149,7 @@ describe("hand-off and context budget", () => {
       input.messages.push({role:"assistant",content},user("再举个例子"));
     }
     expect(examples.size).toBe(2);
+    expect(embedded).toHaveBeenCalledTimes(2);
   });
 });
 

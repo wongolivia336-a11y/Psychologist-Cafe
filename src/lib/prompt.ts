@@ -40,7 +40,7 @@ export function turnStyle(persona: Guest, input: TurnInput) {
   const task = naming || /帮我写|写一|翻译|改写(?!这个问题)|列出|算一下|总结|推荐|直接回答|^(?:hi|hello|hey)\b|^(?:你好|在吗|嗨|谢谢)[呀啊吗！!？?。\s]*$|\b(?:translate|rewrite|summari[sz]e|write me|write a|recommend|list the)\b/i.test(question);
   const responding = input.messages.length > 1 && !changesTopic(question);
   const objection = responding && (revisit || /^(?:可是|可我|但|然而|不对|你误会|我不觉得|并非|恰恰相反|but\b|except\b|i disagree\b|i don['’]t (?:agree|think)|that['’]s not)|我不同意|凭什么|有个反例|为什么这么肯定|假如不是|counterexample|you(?:'re|’re| are) assuming|what if (?:i|we|that)\b/i.test(question.trim()));
-  const reframe = /换个问法|怎么问|重新提问|换个角度|重新看|改写这个问题|还能怎么看|\breframe\b|ask (?:it|this|that) differently|another way to (?:look|ask)/i.test(question);
+  const reframe = /换个问法|怎么问|重新(?:提)?问|换个角度|重新看|改写这个问题|还能怎么看|\breframe\b|ask (?:it|this|that) differently|another way to (?:look|ask)/i.test(question);
   const teaching = elaborate || /什么是|怎么理解|解释一下|概念|例子|举个例|再举|换个场景|教我|通俗|用人话|what (?:is|does .+ mean)|explain|teach me|example|another one|plain (?:words|english)/i.test(question);
   const move: Move | undefined = task || compare || revision ? undefined :
     objection ? "object" : reframe ? "reframe" : teaching || concept ? "teach" : "observe";
@@ -56,7 +56,7 @@ export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retri
   const { speaker, compare, elaborate, source, revision, task, naming, question, move, concept } = turnStyle(persona, input);
   const method = !soft && move && conversationalMove(speaker, en, move);
   const instructions = en ? [
-    englishFrame, !revision && !task && lens(speaker, true), method,
+    englishFrame, !task && lens(speaker, true), method,
     move === "object" && "If there is a new fact, start with it. Say exactly which inference it changes. Take the person at their word.",
     concept && "Name one apt concept, then explain it through the earlier scene in a sentence. If the fit is weak, say where it breaks down.",
     task && "Answer the request first. Let " + speaker.latin + " inform the tone, without analysing the speaker.",
@@ -72,7 +72,7 @@ export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retri
       : "Think freely from this perspective, drawing on general knowledge. Give your own reading without attributing it to a text. Omit all citations.",
     !sources.length && (source ? "Briefly note that the passage is unverified." : "Leave library availability unmentioned."),
   ] : [
-    SHARED_FRAME, !revision && !task && lens(speaker, false), method,
+    SHARED_FRAME, !task && lens(speaker, false), method,
     move === "object" && "若有新事实先接住，明确说出哪一步推断需要改，哪一点仍成立。对方说的理由按字面接受。",
     concept && "点出一个贴切的哲学概念，再用刚才的生活细节解释它。若不贴切就说清哪里对不上。",
     task && "先完成对方的请求。在措辞里保留" + speaker.short + "的语气，省去对说话者的分析。",
@@ -87,7 +87,7 @@ export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retri
       : "从这个人的思路和一般知识出发自由交谈，说自己的理解。不要归到某本著作、某人原话或标注引文。",
     !sources.length && (source ? "用一句话说明原文未核实。" : "直接接话，略过资料情况。"),
   ];
-  return [...instructions, openingContext(persona, input)].filter(Boolean).join("\n");
+  return [...instructions, question.length < 14 && openingContext(persona, input)].filter(Boolean).join("\n");
 }
 
 export function buildSystem(persona: Persona, sources: Retrieved[], soft: boolean, input: TurnInput) {

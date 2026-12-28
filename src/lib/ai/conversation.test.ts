@@ -62,12 +62,15 @@ it.each(PERSONAS)("lets $short answer without any reading, even in a call", asyn
 
 it("uses a verified account for interpretation in the shipped desktop demo", async () => {
   vi.stubEnv("CAFE_SUPERVISED", "1");
-  const model = reply("A");
+  const generated = "这次回答由模型流里的任意文字组成。";
+  const model = reply(generated);
   const result = await run(input("lacan", scene, "那你呢？"));
   expect(model).toHaveBeenCalledOnce();
   expect(result.done.mode).toBe("live");
-  expect(result.text).toContain("护照");
-  expect(result.text).not.toContain("我呢？");
+  const request = JSON.parse(String(model.mock.calls[0][1].body));
+  expect(request.messages.at(-1).content).toContain(scene);
+  expect(JSON.stringify(request.messages)).not.toMatch(/只输出字母|A or B|A\\. .*B\\./);
+  expect(result.text).toEqual(generated);
 });
 
 it("continues with a real provider when retrieval fails, but respects aborts", async () => {

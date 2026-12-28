@@ -47,16 +47,34 @@ function answerDetails(q: string, lines: string[], en: boolean) {
   }
 }
 
+// Search previous user statements using the same bilingual matching as
+// the notebook. Keep links to their actual turns so a correction can
+// travel with an older memory, even when it omits the subject.
+export function relatedTurns(guest: GuestId, prior: ChatMessage[], current: string) {
+  const records = prior.flatMap((m, i) => {
+    if (m.role !== "user" || isFollowUp(m.content) || (!isCorrection(m.content) && refersToFacts(m.content))) return [];
+    const text = statements(m.content);
+    return text ? [{id: String(i), guest, text, savedAt: i}] : [];
+  });
+  const best = recallNotes(records, guest, current)[0];
+  if (!best) return [];
+  const start = records.indexOf(best);
+  let first = start;
+  // A terse correction may itself be the highest scoring record.
+  while (first > 0 && isCorrection(records[first].text)) first--;
+  let end = start + 1;
+  while (end < records.length && isCorrection(records[end].text)) end++;
+  return records.slice(first, end).map(entry => prior[entry.savedAt]);
+}
+
 export function recallFacts(guest: GuestId, input: TurnInput, messages: ChatMessage[]) {
   const current = messages.at(-1)!.content;
   const en = input.language === "en";
   const prior = messages.slice(0, -1);
   const scene = sceneTurns(prior);
   const correction = prior.length > 0 && isCorrection(current);
-  const denial = correction && /你误会|我没.{0,10}[它这那]|根本没|并没|did not|didn[’']t/i.test(current) && /^(?:你误会了?，?)?我(?:没|并没|根本没|并未|从未)|^I (?:didn't|did not|never)\b/i.test(current) &&
-    !/[?？]|为什么|怎么|why\b|what\b/i.test(current);
-  if (!denial && !refersToFacts(current) && !(scene.length && detailQuestion(current) && current.length < 80)) return;
-  if (/why\b|explain|analyse|analyze|分析|为什么|怎么看|解释|有什么关系|怎么理解|帮我想/i.test(current)) return;
+  if (!refersToFacts(current) && !(scene.length && detailQuestion(current) && current.length < 80)) return;
+  if (/why\b|explain|analyse|analyze|分析|为什么|怎么看|解释|有什么关系|怎么理解|帮我想|怎么想|你觉得|怎么做|如何|你会|what do you think|how (?:do|would|should)/i.test(current)) return;
 
   const notebook = /手记|notebook|my notes/i.test(current);
   const missing = en ? "I couldn’t find that in our conversation or your selected notes." : "我没找到这段记录。";
@@ -66,16 +84,10 @@ export function recallFacts(guest: GuestId, input: TurnInput, messages: ChatMess
     return (saved ? "手记里写着" : "刚才你说过") + lines.map(l => "「" + l + "」").join("\n\n");
   };
   if (notebook) return quote(input.notes, true);
-  const older = prior.flatMap((m, i) => {
-    if (m.role !== "user" || isFollowUp(m.content) || (!isCorrection(m.content) && refersToFacts(m.content))) return [];
-    const text = statements(m.content);
-    return text ? [{id: String(i), guest, text, savedAt: i}] : [];
-  });
-  const matched = recallNotes(older, guest, current);
+  const related = relatedTurns(guest, prior, current);
   const account = scene.map(m => statements(m.content)).filter(Boolean);
-  const last = matched[0];
-  const useScene = last ? account.includes(last.text) : (factsOnly(current) || /它|刚才|刚刚|那张|那个|那件|^什么颜色|^颜色呢|^位置呢|^在哪|^夹在|\bit\b/i.test(current));
-  if (correction && (denial || factsOnly(current))) {
+  const deictic = factsOnly(current) || /它|刚才|刚刚|那张|那个|那件|^什么颜色|^颜色呢|^位置呢|^在哪|^夹在|\bit\b/i.test(current);
+  if (correction && factsOnly(current)) {
     const fresh = statements(current).split(/(?<=[。！.])\s*/).filter(line => !isCorrection(line));
     // A positive restatement may be shorter than the original. If the
     // location is unchanged, prefer the user's complete action over a fragment.
@@ -87,7 +99,8 @@ export function recallFacts(guest: GuestId, input: TurnInput, messages: ChatMess
     return quote([statements(current)].filter(Boolean), false);
   }
   // Newest amendments win. Older statements fill only details the amendment omits.
-  const lines = useScene ? account.reverse() : last ? [last.text] : [];
+  const lines = related.length ? related.map(m => statements(m.content)).reverse()
+    : deictic ? account.reverse() : [];
   if (!lines.length) return quote(input.notes, true);
   if (detailQuestion(current) && (wantsColor.test(current) || wantsPlace.test(current))) {
     const answer = answerDetails(current, lines, en);

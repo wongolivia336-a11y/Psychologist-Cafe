@@ -9,7 +9,7 @@ import { localReply } from "./local";
 import { compose } from "./model";
 import { composeChat, CompletionUnavailable } from "./chat-completions";
 import { provider } from "./provider";
-import { activeMessages, isFollowUp, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
+import { activeMessages, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
 import { selectReadings, readings, type Ranking } from "./reading";
 import type { Retrieved } from "../rag/types";
 
@@ -113,19 +113,7 @@ export async function runTurn(
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  const card = sources[0];
-  const examples = !soft && card?.meta.license === "original-summary" &&
-    /举.{0,6}例|例子|例说明|example|another one/i.test(question) &&
-    !/比较|对比|区别|原著|出处|compare|contrast|source/i.test(question);
-  const editorial = examples && (!engine || engine === "embedded" || engine === "llama.cpp")
-    ? card.text.split(/\n\s*\n/).filter(Boolean) : [];
-  if (editorial.length > 1) {
-    const earlier = input.messages.filter(m => m.role === "assistant");
-    const scene = editorial.slice(1).find(e => !earlier.some(m => m.content.includes(e))) ?? editorial[1];
-    const label = input.language === "en" ? "Reading note · " : "札记 · ";
-    publish(filter.push(isFollowUp(question) ? scene : label + card.section + "\n\n" + scene + "\n\n" + editorial[0]));
-    refs = ["1"];
-  } else if (engine) {
+  if (engine) {
     try {
       const stream = (delta: string) => publish(filter.push(delta));
       refs = engine === "anthropic"
@@ -149,7 +137,10 @@ export async function runTurn(
   publish(filter.flush());
   if (filter.violations.length) refs = [];
   if (!sent.trim() && mode === "live" && !filter.violations.length) throw new Error("Empty model response");
-  if (!sent.trim()) publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
+  if (!sent.trim()) {
+    mode = "fallback";
+    publish(input.language === "en" ? "Let’s pause here for a moment." : "我们先在这里停一停。");
+  }
   if (sources.length) emit({ event: "sources", data: readings(sources, refs) });
   emit({ event: "done", data: { mode, ranking, encoded, provider: mode === "live" ? engine : undefined,
     receipt: mode === "live" || refs.length
