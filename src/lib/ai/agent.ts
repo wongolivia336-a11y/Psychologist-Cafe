@@ -117,7 +117,7 @@ export async function runTurn(
   const examples = !soft && card?.meta.license === "original-summary" &&
     /举.{0,6}例|例子|例说明|example|another one/i.test(question) &&
     !/比较|对比|区别|原著|出处|compare|contrast|source/i.test(question);
-  const editorial = examples && (!engine || engine === "embedded")
+  const editorial = examples && (!engine || engine === "embedded" || engine === "llama.cpp")
     ? card.text.split(/\n\s*\n/).filter(Boolean) : [];
   if (editorial.length > 1) {
     const earlier = input.messages.filter(m => m.role === "assistant");

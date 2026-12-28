@@ -271,6 +271,13 @@ export async function composeChat(
       ? "\n[" + direction + " " + grounding + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
       : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
   }
+  const account = !scene && !soft && personalReading(persona, input);
+  if (account) {
+    const task = en
+      ? "Quote one precise detail from the speaker’s account, including the object or location. Offer a new interpretation as a possibility. Do not invent actions or decide motives for the speaker."
+      : "回应对方的那段经历。原样引用一个具体细节，保留原有的物件、地点或人物关系。从你的视角提出一个新的可能。不可替人补写动作或断定动机。";
+    last.content += "\n[" + task + "]";
+  }
   const instruction = scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system;
   const messages = [{ role: "system", content: instruction }, ...turns];
   const output = engine === "embedded" ? smallModel(messages, signal)
