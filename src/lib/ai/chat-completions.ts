@@ -1,7 +1,7 @@
 import { deepSeekModel, deepSeekUsage, maxOutput, type DeepSeekMeter } from "./deepseek";
 import { compactHistory, excerpt, speakerRecord } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
-import { llamaPort } from "./provider";
+import { llamaPort, publicFlash } from "./provider";
 import { embedded } from "./embedded";
 import { z } from "zod";
 import { localRequest } from "../local-worker";
@@ -32,7 +32,9 @@ async function openStream(engine: Exclude<Engine, "embedded">, messages: { role:
     const model = deepSeekModel();
     const body = JSON.stringify({ model, messages, stream: true, stream_options: {include_usage:true},
       max_tokens: maxOutput, thinking: {type:"disabled"} });
-    meter?.reserve(model, Buffer.byteLength(body), maxOutput);
+    if (publicFlash() && !meter) throw new Error("Missing Flash quota");
+    await meter?.reserve(model, Buffer.byteLength(body), maxOutput);
+    signal.throwIfAborted();
     headers.set("Authorization", "Bearer " + key);
     return fetch("https://api.deepseek.com/chat/completions", {
       method:"POST", redirect:"error", cache:"no-store", headers, body,
@@ -102,7 +104,7 @@ async function* completion(response: Response, signal: AbortSignal, meter?: Deep
         const data = line.slice(5).trim();
         if (data === "[DONE]") return;
         const frame = JSON.parse(data);
-        if (meter && frame.usage) {
+        if (meter?.settle && frame.usage) {
           meter.settle(deepSeekModel(), deepSeekUsage.parse(frame.usage), String(frame.model || ""));
         }
         const choice = delta.parse(frame).choices[0];
@@ -160,8 +162,8 @@ export async function composeChat(
   const system = [
     frame,
     !task && (en
-      ? "Respect chronology, negation and who did what. A guess in the transcript is still a guess. Do not speak for others."
-      : "区分人物、时间、条件和否定。对方最清楚自己的理由。只谈原话支持的可能性。遇到丧失，认真听，不代人说话。"),
+      ? "Preserve who did what to whom, when, negations and quantities. Your earlier reading is fallible. Carry the latest update into your next thought. Never invent your own previous words."
+      : "按原话分清谁对谁做了什么、时间、数字、假设和否定。让最近补充的细节实际改变你的推理。你以前的猜测不算事实，别虚构先前说过的话。遇到丧失，认真听，不代人说话。"),
     handoff && (en ? "Offer a fresh reading of the earlier account. Respond to its original question."
       : "对方请你换个角度谈前面那件事。回答最初的困惑，用上对方后来补充的细节。"),
     correction && (en ? "Accept the latest correction. Show what it changes in your understanding."
@@ -178,23 +180,20 @@ export async function composeChat(
   const interpersonal = !task && !soft && !compare && (move === "observe" || move === "object")
     && input.messages.some(m => m.role === "user" && /[他她]|家人|亲人|家里|朋友|同事|伴侣|同学|父母|亲戚|领导|室友|邻居|双方|对方|别人|\b(?:he|she|they|partner|friend|manager|coworker|colleague|family|parents)\b/i.test(m.content));
   const style = [
-    focus,
-    interpersonal && (en
-      ? "People with opposite motives could do the same thing. What remains true without knowing their intent?"
-      : "动机相反的人可能做出同一件事。意图未知，哪些判断仍然站得住？用这个角度回应对方的困惑。"),
+    (compact || develop) && focus,
     move === "reframe" && (en ? "Reply with the reformulated question itself." : "只写重新提出的问题，用问句收尾。"),
     handoff && (en ? "Answer the first question from this perspective." : "请直接用自己的视角回应前面那件事。"),
     turns.length && !handoff && (en ? "Answer the latest turn. Earlier interpretations can be wrong." : "优先回答对方这一轮的具体请求。前面的解读可以推翻。"),
     input.voice && (en ? "A short spoken reply, at most 30 words." : "电话里用一两句口语回答，40字以内。"),
     !input.voice && !task && !compare && !elaborate && move !== "reframe" && (en
-      ? "Address the speaker as you. Offer a thought and a reason in under 50 words. Mark conjectures as such."
-      : "称对方为你。抓住原话中的一个细节讲出理由。未知的动机保持未知，推断用假设语气，不添加场景。只写两三句口语，合计80字以内。"),
+      ? "Offer one thought in under 50 words. Follow the speaker's reason when given. Let uncertainty show in your phrasing. Skip procedural commentary."
+      : "从当事人讲过的细节说出自己的看法。说到猜想时语气自然留一点余地。直接接话，省略分析步骤、免责声明和例行反问。80字以内。"),
     reference.length && (en ? "Mark borrowed ideas with [1], [2] etc." : "使用材料请在句末标序号。"),
   ].filter(Boolean).join(" ");
   // A small model tends to treat its own guesses about another person as
   // confirmations. For a fresh assessment, reason from the account alone.
   // Keep the reply in context when the person is reacting to our words.
-  const reassess = interpersonal && (engine === "llama.cpp" || engine === "deepseek") && turns.length > 0 && move === "observe"
+  const reassess = interpersonal && engine === "llama.cpp" && turns.length > 0 && move === "observe"
     && !reference.length && !input.voice && !elaborate && !en && !isFollowUp(question) && question.length >= 12
     && !/你说|你刚|刚才你|你的|那句|你指|你认为|你觉得|同意|反驳|这句话|什么意思|举例|继续|为什么|改口/.test(question);
   const messages = lesson ? [
@@ -208,9 +207,9 @@ export async function composeChat(
       ? "Explain " + reference[0].section + " based on note [1]. Summarize its central distinction in one sentence and cite it as [1]. Illustrate it with a fresh hypothetical scene. Explain how it fits. Three sentences."
       : "请依据札记[1]解释「" + reference[0].section + "」。先用自己的话说清其中的关键区别，句末标[1]。再举一个与上文不同的假想生活场景，说清它和概念的关系。只写三句。")},
   ] : reassess ? [
-    {role:"system",content:"你是读者的哲学对谈者。" + lens(speaker, false) + "把意图留作未知量。对方明确说过的理由和更正优先。"},
+    {role:"system",content:"你是读者的哲学对谈者。" + lens(speaker, false) + "以对方讲过的事为依据，明确说过的理由和更正优先。"},
     ...speakerRecord(transcript.filter(m => m.role === "user"), current.content, false,
-      focus + "想象动机不同的人都可能这样做。仅靠行为无法确定动机，你会如何回应对方的困惑？直接用第二人称回答最后一问，80字以内。"),
+      focus + "依照原话直接回答最后一问。猜想用假设语气，80字以内。"),
   ] : [
     {role:"system", content:system},
     ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),

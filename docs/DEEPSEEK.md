@@ -30,8 +30,16 @@ node --import tsx scripts/score-deepseek.ts .audit/baseline.jsonl .audit/trial -
 
 一次实验按 ID 记账，上限最多 2 元。发出请求之前按 UTF-8 字节数加余量、最大输出和未命中高峰价预留。收到用量后仍按高峰价占用预算，未返回用量的请求保持预留。异常中断先看对应的 charges.jsonl，确认进程已退出再处理残留锁。同一实验禁止重发已预留或结算的请求。新 ID 有自己的预算，这个限制不覆盖其他程序或整个平台账户。
 
+## 正式站的公开 Flash 模式
+
+生产环境指定 `CAFE_BACKEND=deepseek-flash`，将新建的 `DEEPSEEK_API_KEY` 仅存入 Vercel Production 的 Secret。需要 `CAFE_RECEIPT_SECRET` 和项目连接的私有 Vercel Blob。重新部署后生效。没有密钥的部署继续使用 embedded。撤销密钥后可把后端改回 embedded 并重新部署。
+
+公开模式只调用 Flash。所有实例在同一份私有计数文件上按 ETag 条件写入，写入成功才调用模型。每天北京时间零点重置。每个签名浏览器标识 10 次，同一网络地址 18 次，滚动一分钟每个地址 5 次，全站 50 次。没有账号，浏览器标识无法保证每个自然人只有一个额度。计数器只存当天的带密钥摘要、额度和限速时间，下一天有请求时覆盖旧计数。
+
+按请求体字节数加 512 的余量、最多输出 384 tokens、全部高峰且输入未命中缓存，累计预留每天最多 1 元。该数是应用层保守估算，价格变动时需复核，不能限制该密钥在其他应用的开销。失败或中断不自动重试、不退回预留。历史事实核对和原文回查等本地路径不扣次数。计数存储不可用时暂停新调用。
+
 ## 私有 HTTP 接口
 
-评测不需要开启网站的付费后端。网站只有在显式设置 `CAFE_BACKEND=deepseek` 和服务端 `DEEPSEEK_API_KEY` 后才会选用它。默认 Flash，服务端可用 `CAFE_DEEPSEEK_MODEL=deepseek-v4-pro` 选 Pro。每条最多输出 384 tokens，失败不自动重试付费请求。
+评测不需要开启网站的付费后端。私有模式只有在显式设置 `CAFE_BACKEND=deepseek` 和服务端 `DEEPSEEK_API_KEY` 后才会选用它。默认 Flash，服务端可用 `CAFE_DEEPSEEK_MODEL=deepseek-v4-pro` 选 Pro。每条最多输出 384 tokens，失败不自动重试付费请求。
 
 此模式的 /api/chat 仅供受信任的服务端使用。需独立随机令牌 `CAFE_DEEPSEEK_ACCESS_TOKEN`，至少 32 字符，通过 Authorization Bearer 传递。令牌与上游密钥都不能发送到公开浏览器。现有网页没有该令牌，匿名请求会收到 403。每 IP 每 10 分钟最多 6 次，每个 UTC 日全站最多 50 次。生产环境要求共享 Upstash 计数器，缺失、超限或计数失败时拒绝请求。本地开发的进程内计数器随重启清空。次数限制与实验金额预算各自独立。勿提交密钥、环境文件或 .audit 原始记录。

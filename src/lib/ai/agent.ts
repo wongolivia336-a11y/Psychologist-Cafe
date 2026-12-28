@@ -9,7 +9,7 @@ import { previousEvidence, replyReceipt, sourceAnswer } from "./provenance";
 import { localReply } from "./local";
 import { compose } from "./model";
 import { composeChat, CompletionUnavailable } from "./chat-completions";
-import { provider } from "./provider";
+import { provider, publicFlash } from "./provider";
 import { activeMessages, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
 import { selectReadings, readings, type Ranking } from "./reading";
 import type { Retrieved } from "../rag/types";
@@ -124,7 +124,7 @@ export async function runTurn(
     } catch (error) {
       signal.throwIfAborted();
       // Never splice a local ending onto a partial model reply.
-      if (sent || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
+      if (sent || (engine === "deepseek" && publicFlash()) || !(error instanceof APIError || error instanceof CompletionUnavailable)) throw error;
       console.warn("[chat] provider unavailable", engine, error instanceof APIError ? error.status : error.message);
       filter = new StreamingFilter(input.voice);
       mode = "fallback";

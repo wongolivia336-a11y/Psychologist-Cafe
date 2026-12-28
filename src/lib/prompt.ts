@@ -54,7 +54,7 @@ export function turnStyle(persona: Guest, input: TurnInput) {
 export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean) {
   const en = input.language === "en";
   const { speaker, compare, elaborate, source, revision, task, naming, question, move, concept } = turnStyle(persona, input);
-  const method = !soft && move && conversationalMove(speaker, en, move);
+  const method = !soft && !task && !compare && conversationalMove(speaker, en, revision ? "object" : move);
   const instructions = en ? [
     englishFrame, !task && lens(speaker, true), method,
     move === "object" && "If there is a new fact, start with it. Say exactly which inference it changes. Take the person at their word.",

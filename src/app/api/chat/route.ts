@@ -4,7 +4,8 @@ import { requestSchema } from "@/lib/ai/contract";
 import { runTurn } from "@/lib/ai/agent";
 import { getPersona } from "@/lib/personas";
 import { checkLimit, clientIp, limitResponse } from "@/lib/ratelimit";
-import { provider } from "@/lib/ai/provider";
+import { flashQuota, FlashLimit } from "@/lib/ai/flash-quota";
+import { provider, publicFlash } from "@/lib/ai/provider";
 import { prepareEmbedded } from "@/lib/ai/embedded";
 import { useJev } from "@/lib/ai/reading";
 
@@ -23,7 +24,15 @@ function privateAccess(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const engine = provider();
-  if (engine === "deepseek" && !privateAccess(req)) {
+  const shared = publicFlash() && engine === "deepseek";
+  if (shared) {
+    // No browser secrets. Same-origin checks limit casual cross-site use.
+    const site = req.headers.get("sec-fetch-site");
+    const origin = req.headers.get("origin");
+    if ((site && site !== "same-origin") || (origin && origin !== "https://" + req.headers.get("host")))
+      return new Response(null, { status: 403 });
+  }
+  if (engine === "deepseek" && !shared && !privateAccess(req)) {
     return Response.json({ error: "仅限授权访问。" }, { status: 403 });
   }
   const body = await req.json().catch(() => null);
@@ -43,7 +52,7 @@ export async function POST(req: NextRequest) {
   const persona = getPersona(input.personaId);
   if (!persona) return Response.json({ error: "找不到这个视角。" }, { status: 404 });
 
-  if (engine === "deepseek") {
+  if (engine === "deepseek" && !shared) {
     const limit = await checkLimit("deepseek", clientIp(req.headers));
     if (!limit.ok) return limitResponse(limit);
   }
@@ -53,29 +62,43 @@ export async function POST(req: NextRequest) {
   const cancel = new AbortController();
   const signal = AbortSignal.any([req.signal, cancel.signal]);
   const encoder = new TextEncoder();
+  const headers = new Headers({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "private, no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  });
+  const meter = shared ? flashQuota(req, headers) : undefined;
+  // Allow the exact prompt to be metered before sending the HTTP status
+  // and cookie. Recall, quiet turns and source lookups never reach the meter.
+  let release!: (error?: FlashLimit) => void;
+  const ready = new Promise<FlashLimit | undefined>(resolve => { release = resolve; });
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       function send(event: string, data: unknown) {
+        release();
         if (!signal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
       try {
-        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { allowRemote });
+        await runTurn(persona, input, signal, ({ event, data }) => send(event, data), { allowRemote, meter });
       } catch (error) {
+        if (error instanceof FlashLimit) {
+          release(error);
+          return;
+        }
         if (!signal.aborted) {
           console.error("[chat]", error instanceof Error ? error.name : "failed");
           send("error", { message: input.language === "en" ? "The reply was interrupted. Please try again." : "这句话没接上，可以再试一次。" });
         }
       } finally {
+        release();
         if (!cancel.signal.aborted) controller.close();
       }
     },
     cancel() { cancel.abort(); },
   });
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "private, no-store, no-transform",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  if (shared) {
+    const error = await ready;
+    if (error) return error.response(input.language === "en");
+  }
+  return new Response(stream, { headers });
 }

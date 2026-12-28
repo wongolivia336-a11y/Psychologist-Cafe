@@ -32,6 +32,7 @@ export async function ask(input: TurnInput, signal: AbortSignal, receive: (event
   });
   if (!response.ok || !response.body) {
     const err = await response.json().catch(() => ({}));
+    if (err.reason && typeof err.error === "string") throw new Error(err.error);
     throw new Error(input.language === "en" ? "Could not send that message. Please try again." : err.error || "连接中断了，请再试一次。");
   }
   return readEvents(response.body, receive).catch(error => {

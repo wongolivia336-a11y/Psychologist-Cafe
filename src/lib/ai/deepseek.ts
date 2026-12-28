@@ -1,3 +1,4 @@
+import { publicFlash } from "./provider";
 import { z } from "zod";
 
 export const flash = "deepseek-flash";
@@ -6,7 +7,7 @@ export type DeepSeekModel = typeof flash | typeof pro;
 
 // Only a server setting can select the more expensive model.
 export function deepSeekModel(): DeepSeekModel {
-  return process.env.CAFE_DEEPSEEK_MODEL === pro ? pro : flash;
+  return !publicFlash() && process.env.CAFE_DEEPSEEK_MODEL === pro ? pro : flash;
 }
 
 export const deepSeekUsage = z.object({
@@ -34,6 +35,6 @@ export const maxOutput = 384;
 
 // Optional, server-side accounting. Do not include user text or credentials in this interface.
 export type DeepSeekMeter = {
-  reserve(model: DeepSeekModel, inputBytes: number, outputTokens: number): void;
-  settle(model: DeepSeekModel, usage: DeepSeekUsage, name: string): void;
+  reserve(model: DeepSeekModel, inputBytes: number, outputTokens: number): void | Promise<void>;
+  settle?(model: DeepSeekModel, usage: DeepSeekUsage, name: string): void;
 };

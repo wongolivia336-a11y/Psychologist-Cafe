@@ -127,7 +127,7 @@ describe("DeepSeek private access", () => {
       const b = new Budget(0.01, journal);
       const a = b.forTurn("a", vi.fn());
       a.reserve(flash, 1000, 384);
-      a.settle(flash, usage, flash);
+      a.settle!(flash, usage, flash);
       b.forTurn("b", vi.fn()).reserve(flash, 1000, 384);
       const restart = new Budget(0.01, journal);
       expect(restart.committed).toBeCloseTo(b.committed, 9);
