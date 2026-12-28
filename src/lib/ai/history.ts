@@ -1,3 +1,5 @@
+import { isCorrection } from "./intent";
+import { sceneTurns } from "./perspective";
 import { createHmac } from "node:crypto";
 import type { Guest } from "../guests";
 import type { ChatMessage, TurnInput } from "./contract";
@@ -14,10 +16,10 @@ function mac(guest: Guest, text: string, payload: string) {
   return createHmac("sha256", key).update(JSON.stringify([guest.id, text.trim(), payload])).digest("base64url");
 }
 
-type Evidence = { cited: string[]; related: string[]; lookupOnly: boolean };
+type Evidence = { cited: string[]; related: string[]; lookupOnly: boolean; recall?: boolean };
 
-export function signReply(guest: Guest, text: string, cited: string[] = [], related: string[] = [], lookupOnly = false) {
-  const payload = Buffer.from(JSON.stringify({ cited, related, lookupOnly })).toString("base64url");
+export function signReply(guest: Guest, text: string, cited: string[] = [], related: string[] = [], lookupOnly = false, recall?: boolean) {
+  const payload = Buffer.from(JSON.stringify({ cited, related, lookupOnly, recall })).toString("base64url");
   const signature = mac(guest, text, payload);
   return signature && payload + "." + signature;
 }
@@ -33,8 +35,12 @@ export function history(guest: Guest, input: TurnInput) {
   // A correction invalidates the model's assumptions. Keep the speaker's
   // account, not generated interpretations that the next turn may echo.
   const { correction } = turnStyle(guest, input);
-  const turns = recentTurns(activeMessages(input.messages), message =>
-    !correction && verifiedReadings(guest, message)?.lookupOnly === false);
+  const active = activeMessages(input.messages);
+  const revised = active.reduce((last, m, i) =>
+    i > 0 && m.role === "user" && isCorrection(m.content) ? i : last, -1);
+  const turns = recentTurns(active, message =>
+    !correction && active.indexOf(message) > revised && verifiedReadings(guest, message)?.lookupOnly === false,
+    sceneTurns(active.slice(0, -1)));
   return [
     ...turns,
     { role: "user" as const, content: currentMessage(input) },

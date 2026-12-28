@@ -1,3 +1,5 @@
+import { signReply, verifiedReadings } from "./history";
+import { changesTopic, asksPerspective } from "./perspective";
 import { APIError } from "@anthropic-ai/sdk";
 import { crisisMessage, detectCrisis, findBanned, StreamingFilter } from "../safety";
 import type { Persona } from "../personas";
@@ -7,7 +9,7 @@ import { localReply } from "./local";
 import { compose } from "./model";
 import { composeChat, CompletionUnavailable } from "./chat-completions";
 import { provider } from "./provider";
-import { asksForSource, memoryLookup, refersToPreviousSource } from "./context";
+import { activeMessages, isFollowUp, asksForSource, memoryLookup, refersToPreviousSource } from "./context";
 import { selectReadings, readings, type Ranking } from "./reading";
 import type { Retrieved } from "../rag/types";
 
@@ -15,7 +17,7 @@ type Emit = (event: StreamEvent) => void;
 
 export function routeTurn(input: TurnInput) {
   const text = input.messages.at(-1)!.content;
-  const risk = detectCrisis([input.memory?.label, input.memory?.object, text].filter(Boolean).join("\n")).level;
+  const risk = detectCrisis(changesTopic(text) ? text : [input.memory?.label, input.memory?.object, text].filter(Boolean).join("\n")).level;
   if (risk === "hard") return "crisis";
   if (/^(?:let[’\x27]s sit (?:quietly|in silence)|no reply|just sit with me|don[’\x27]t reply)[.! ]*$/i.test(text.trim())) return "quiet";
   if (/^(?:我|请|先|想|现在|暂时|就|让我们|我们|只想|一起|今天|，|\s){0,8}(?:不想说话|不说话|不用回答|不用回复|沉默|安静一会|静一静|静静坐)(?:[儿吧了。！\s]|一会|一下|[，,]|$)/.test(text)) return "quiet";
@@ -39,15 +41,38 @@ export async function runTurn(
     return;
   }
 
+  input = { ...input, messages: activeMessages(input.messages) };
+  const question = input.messages.at(-1)!.content.trim();
+  if (changesTopic(question)) input = { ...input, memory: null, dish: null, notes: [] };
+  else if (asksPerspective(question)) input = { ...input, notes: [] };
   const soft = route === "gentle";
-  const remembered = !soft && memoryLookup(persona.id, input);
-  if (remembered && !findBanned(remembered).length) {
-    emit({ event: "text", data: { text: remembered } });
-    emit({ event: "done", data: { mode: "memory" } });
+  if (!soft && input.dish && !input.dish.items.length && !input.dish.note &&
+      /(?:图片|照片|这张图|图里|图中|图上).*(?:什么|是谁|看到了|哪种)|(?:what|who).*(?:photo|image|picture)/i.test(question)) {
+    const palette = input.dish.colors.join("、");
+    const text = input.language === "en" ? "I only have the photo’s colors" + (palette ? " — " + palette : "") + ". What’s in the picture?"
+      : "我只能看到这张照片的取色结果" + (palette ? "（" + palette + "）" : "") + "。画面里有什么？";
+    emit({ event: "text", data: { text } });
+    emit({ event: "done", data: { mode: "local" } });
     return;
   }
-  const question = input.messages.at(-1)!.content.trim();
+  const remembered = !soft && memoryLookup(persona.id, input);
+  if (remembered) {
+    const missing = input.language === "en" ? "I can’t confirm that detail." : "我没法确认这个细节。";
+    const text = findBanned(remembered).length ? missing : remembered;
+    const receipt = signReply(persona, text, [], [], true, true);
+    emit({ event: "text", data: { text } });
+    emit({ event: "done", data: { mode: "memory", receipt } });
+    return;
+  }
   const lookup = !soft && asksForSource(question);
+  if (lookup && verifiedReadings(persona, input.messages.at(-2))?.recall) {
+    const text = input.language === "en"
+      ? "I was checking your own account. That wasn’t a quotation from a philosopher."
+      : "我刚才在核对你提供的信息，没有引用哲学家的原文。";
+    emit({ event: "text", data: { text } });
+    emit({ event: "done", data: { mode: "local" } });
+    return;
+  }
   // Local recall and provenance never consume a visitor's model allowance.
   localOnly = lookup || localOnly || (allowRemote !== undefined && !await allowRemote());
   const engine = localOnly ? undefined : provider();
@@ -88,7 +113,19 @@ export async function runTurn(
 
   let mode: "local" | "live" | "fallback" = "local";
   let refs: string[] = [];
-  if (engine) {
+  const card = sources[0];
+  const examples = !soft && card?.meta.license === "original-summary" &&
+    /举.{0,6}例|例子|例说明|example|another one/i.test(question) &&
+    !/比较|对比|区别|原著|出处|compare|contrast|source/i.test(question);
+  const editorial = examples && (!engine || engine === "embedded" || engine === "llama.cpp")
+    ? card.text.split(/\n\s*\n/).filter(Boolean) : [];
+  if (editorial.length > 1) {
+    const earlier = input.messages.filter(m => m.role === "assistant");
+    const scene = editorial.slice(1).find(e => !earlier.some(m => m.content.includes(e))) ?? editorial[1];
+    const label = input.language === "en" ? "Reading note · " : "札记 · ";
+    publish(filter.push(isFollowUp(question) ? scene : label + card.section + "\n\n" + scene + "\n\n" + editorial[0]));
+    refs = ["1"];
+  } else if (engine) {
     try {
       const stream = (delta: string) => publish(filter.push(delta));
       refs = engine === "anthropic"
@@ -104,7 +141,7 @@ export async function runTurn(
       mode = "fallback";
     }
   }
-  if (mode !== "live") {
+  if (!refs.length && mode !== "live") {
     const response = localReply(persona, input, sources, soft);
     publish(filter.push(response.text));
     refs = response.refs;

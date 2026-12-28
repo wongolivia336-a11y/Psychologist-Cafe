@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { runTurn } from "./agent";
 import { getPersona } from "../personas";
-import { chatTemplate, embedded } from "./embedded";
+import { chatTemplate, embedded, fitPrompt } from "./embedded";
 import type { StreamEvent, ChatMessage } from "./contract";
 import { signReply } from "./history";
 
@@ -16,6 +16,19 @@ afterEach(() => {
 });
 
 const guest = getPersona("beauvoir")!;
+it("fits a tight token budget around user evidence before allocating room to generated text", () => {
+  const tokenize = (text: string) => Uint32Array.from([...text].map(c => c.charCodeAt(0)));
+  const tokens = fitPrompt({ tokenize }, [
+    { role: "system", content: "system" },
+    { role: "user", content: "绿色玻璃珠" + "长".repeat(1200) + "放在枕下" },
+    { role: "assistant", content: "未经证实" },
+    { role: "user", content: "现在我想知道" + "长".repeat(900) + "我的原话" },
+  ], "");
+  const prompt = String.fromCharCode(...tokens);
+  expect(prompt).toMatch(/绿色玻璃珠.*放在枕下[\s\S]*现在我想知道.*我的原话/);
+  expect(prompt).not.toContain("未经证实");
+  expect(tokens.length).toBeLessThanOrEqual(888);
+});
 async function answer(messages: ChatMessage[]) {
   vi.stubEnv("CAFE_BACKEND", "embedded");
   vi.stubEnv("CAFE_ENCODER", "off");

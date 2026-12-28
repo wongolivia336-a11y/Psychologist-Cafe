@@ -1,3 +1,5 @@
+import { changesTopic } from "./ai/perspective";
+import { isCorrection } from "./ai/intent";
 import { topics, recurringTheme } from "./topics";
 import { guestById, type GuestId } from "./guests";
 import { tokenize } from "./rag/tokenize";
@@ -88,6 +90,7 @@ function features(note: Note) {
 export function recallNotes(notes: Note[], guest: GuestId, text: string) {
   // An explicit correction supplies fresh evidence. Keep the saved entry
   // intact, but do not put the obsolete version in the correction prompt.
+  if (changesTopic(text) || isCorrection(text)) return [];
   if (/^(?:correction\b|i meant\b|let me correct|更正|我?说错了|纠正一下)/i.test(text.trim())) return [];
   const query = terms(text);
   if (!text.trim() || /don[’\x27]t (?:use|bring|recall|mention)|do not (?:use|bring|mention)|forget (?:that|our|the)|new topic|start (?:over|fresh)|(?:别|不要|不必|不用|别再)(?:再)?(?:提|记|回忆|翻|使用|带上)|忘了上次|不聊之前/i.test(text)) return [];
@@ -123,10 +126,13 @@ export function recallNotes(notes: Note[], guest: GuestId, text: string) {
 // An explicit imperative saves the user's words locally. Questions, quotes and casual
 // mentions of remembering do not cause writes. Preserve the existing notebook controls.
 export function rememberRequest(text: string) {
+  if (/[?？]\s*[」”’"']?$/.test(text.trim())) return;
   const explicit = text.trim().match(/^(?:please )?(?:remember(?: that)?|save (?:this )?to (?:my )?notes|make a note)[,:，\s]+([\s\S]+)$/i);
-  if (explicit && !/[?？]$/.test(text.trim())) return explicit[1].trim() || undefined;
+  if (explicit && !/^(?:what|why|how|when|where|who|can you|do you|is it)\b/i.test(explicit[1])) return explicit[1].trim() || undefined;
   const match = text.trim().match(/^(?:请|麻烦你)?(?:帮我)?(?:记住|记下|写进手记|存入手记)[，,:：\s]+([\s\S]+)$/);
-  return match?.[1]?.trim() || undefined;
+  const body = match?.[1]?.trim();
+  if (!body || /(?:吗|呢|么意思|什么区别|有何区别|有什么不同|有何不同|怎么用|怎么读|是不是|为什么|怎么理解)[呀啊吧。！]*$|^(?:什么是|怎么|如何|为什么|能否|是不是|请问)/.test(body)) return;
+  return body;
 }
 
 export function remember(guest: GuestId, text: string) {

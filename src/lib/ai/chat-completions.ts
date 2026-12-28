@@ -1,3 +1,4 @@
+import { compactHistory, excerpt, personalReading } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort } from "./provider";
 import { embedded } from "./embedded";
@@ -125,19 +126,48 @@ export async function composeChat(
   const scene = example && scenes[example - 1];
   const reference = scene ? [] : sources;
   const en = input.language === "en";
+  // The shipped 4B desktop demo and the hosted CPU model use the same
+  // evidence policy. Other user-selected completion servers stay generative.
+  const compact = engine === "embedded" || (engine === "llama.cpp" && process.env.CAFE_SUPERVISED === "1");
+  if (compact && !scene) {
+    const reading = !soft && card?.question !== input.messages.at(-1)?.content && personalReading(persona, input);
+    if (reading) {
+      // A compact model often invents an event even when asked only to
+      // paraphrase. In this narrow path it ranks two grounded interpretations.
+      const [a, b] = reading.options;
+      const messages = [
+        { role: "system", content: lens(speaker, en) + (en
+          ? " Pick the reading closest to the speaker’s dilemma. Answer A or B only."
+          : "根据这段经历，选择更贴近对方困惑的一种追问。只输出字母 A 或 B。") },
+        { role: "user", content: reading.story + "\nA. " + a + "\nB. " + b },
+      ];
+      const selection = engine === "embedded" ? smallModel(messages, signal)
+        : completion(await openStream("llama.cpp", messages, signal), signal);
+      for await (const chunk of selection) {
+        if (!chunk.trim()) continue;
+        const choice = chunk.trim().toUpperCase();
+        if (/^[AB]$/.test(choice)) {
+          onText(choice === "A" ? a : b);
+          return [];
+        }
+        break;
+      }
+      throw new CompletionUnavailable("invalid reading");
+    }
+  }
   if (engine === "embedded" && !scene) {
     const chat = history(persona, input);
     const current = chat.pop()!;
     if (correction && !soft) {
       // Keep the new fact next to the speaker's original words. With a short
       // context even a single old assistant interpretation tends to resurface.
-      const prior = chat.filter(m => m.role === "user").at(-1)?.content.slice(-240);
+      const prior = compactHistory(chat).filter(m => m.role === "user").map(m => m.content).join("\n");
       const instruction = en
         ? "Accept your friend's correction. Say what you got wrong and how the new fact changes the situation. Use two short sentences. No advice."
         : "朋友刚刚纠正了你。先说清对方的真实理由，再说这个事实改变了你的哪个判断。用两句口语，不给建议。";
       const update = [
         prior && (en ? "Earlier: " : "之前说：") + prior,
-        (en ? "Correction: " : "更正：") + current.content.slice(-420),
+        (en ? "Correction: " : "更正：") + excerpt(current.content, 420),
       ].filter(Boolean).join("\n");
       const messages = [{role: "system", content: instruction}, {role: "user", content: update}];
       for await (const chunk of smallModel(messages, signal, en ? "You" : "原来你", true)) onText(chunk);
@@ -166,8 +196,8 @@ export async function composeChat(
     ].filter(Boolean).join("\n");
     const short = [
       {role: "system", content: instructions},
-      ...chat.slice(-2).map(m => ({role: m.role, content: m.content.slice(-180)})),
-      {role: "user", content: current.content.slice(-750)},
+      ...compactHistory(chat),
+      {role: "user", content: excerpt(current.content, 560)},
     ];
     const personal = !chat.length && !task && !soft && !concept && move === "observe"
       && (en ? /\b(i|my|me)\b/i : /我/).test(current.content);
@@ -247,6 +277,13 @@ export async function composeChat(
     } else last.content += en
       ? "\n[" + direction + " " + grounding + " " + (revision ? "Reply" : length) + " in plain English. Address the speaker as you. No preamble, symbolism or Markdown. " + evidenceRule + "]"
       : "\n[" + direction + grounding + length + "口语回应，说话的人是你对面的朋友，用第二人称。紧扣原话，不虚构、抒情或揣测动机。" + evidenceRule + "]";
+  }
+  const account = !scene && !soft && personalReading(persona, input);
+  if (account) {
+    const task = en
+      ? "Quote one precise detail from the speaker’s account, including the object or location. Offer a new interpretation as a possibility. Do not invent actions or decide motives for the speaker."
+      : "回应对方的那段经历。原样引用一个具体细节，保留原有的物件、地点或人物关系。从你的视角提出一个新的可能。不可替人补写动作或断定动机。";
+    last.content += "\n[" + task + "]";
   }
   const instruction = scene ? (en ? "Retell the example faithfully in English." : "准确地转述给定的例子。") : system;
   const messages = [{ role: "system", content: instruction }, ...turns];

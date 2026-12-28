@@ -60,6 +60,16 @@ it.each(PERSONAS)("lets $short answer without any reading, even in a call", asyn
   expect(mock).toHaveBeenCalledTimes(1);
 });
 
+it("uses a verified account for interpretation in the shipped desktop demo", async () => {
+  vi.stubEnv("CAFE_SUPERVISED", "1");
+  const model = reply("A");
+  const result = await run(input("lacan", scene, "那你呢？"));
+  expect(model).toHaveBeenCalledOnce();
+  expect(result.done.mode).toBe("live");
+  expect(result.text).toContain("护照");
+  expect(result.text).not.toContain("我呢？");
+});
+
 it("continues with a real provider when retrieval fails, but respects aborts", async () => {
   const mock = reply("这个名字我喜欢。");
   vi.spyOn(reading, "selectReadings").mockRejectedValueOnce(new Error("missing index"));

@@ -1,8 +1,10 @@
+import { mentionedAuthors } from "../library";
+import { asksForSource, isCorrection, refersToFacts, detailQuestion } from "./intent";
 import type { ChatMessage } from "./contract";
 import { guests, type GuestId } from "../guests";
 
 export const changesTopic = (text: string) =>
-  /change (?:the )?subject|new topic|start (?:over|fresh)|forget (?:that|our|the)|don[’']t (?:mention|use)|换个话题|不聊这个|说点别的|不提之前|别提|不要回忆|我们重新开始/i.test(text);
+  /change (?:the )?subject|new topic|start (?:over|fresh)|forget (?:that|our|the)|don[’']t (?:mention|use)|换(?:个|一个)?话题|不聊这个|说点别的|不提之前|别提|不要回忆|我们重新开始/i.test(text);
 
 // Only deictic questions should borrow an earlier scene for retrieval.
 export function asksForConcept(text: string) {
@@ -20,28 +22,78 @@ export function asksPerspective(text: string) {
   if (changesTopic(q)) return false;
   const name = names.find(n => q.includes(n));
   const subject = name ? q.replace(name, /[a-z]/.test(q) ? "you" : "你") : q;
-  return /^(?:那|如果是|换成|换作|换|那么)?你[，, ]*(?:呢|怎么看|会怎么看|会怎么说|会怎么想|怎么看这件事|怎么看这事|怎么想|怎么说|的看法呢|觉得呢)$/.test(subject)
+  return /^(?:那|如果是|换成|换作|换|那么)?你[，, ]*(?:呢|怎么看|会怎么看|会怎么说|会怎么想|怎么看这件事|怎么看这事|怎么想|怎么说|的看法呢|觉得呢)(?:呢|呀|啊)?$/.test(subject)
     || /^(?:and you|what about you|(?:and |so )?(?:what (?:would|does|do) you (?:think|say|make of (?:it|that|this))(?: (?:about|of|to) (?:this|that|it))?|how would you (?:see|read|interpret) (?:it|that|this)))$/.test(subject)
     || /刚才那件事|还是刚才|换个角度看这|还是这件事|同一件事|the same (?:story|situation|scene)|what i just told you/.test(q);
 }
 
 type TableLine = ChatMessage & { view: GuestId; mode?: string };
 
-// Carry one public user turn only on an explicit hand-off. Do not relay private
-// notes, other seats' answers, memory commands or a completed sensitive exchange.
-export function tableHistory(lines: TableLine[], seat: GuestId, question: string): ChatMessage[] {
-  let start = lines.length;
-  while (start > 0 && lines[start - 1].view === seat && lines[start - 1].mode !== "crisis") start--;
-  const sameSeat: ChatMessage[] = lines.slice(start).map(({ role, content, receipt }) => ({ role, content, receipt }));
-  if (!start || changesTopic(question) || !asksPerspective(sameSeat[0]?.content ?? question)) return sameSeat;
-  for (let i = start - 1; i >= 0; i--) {
-    const { role, mode, content } = lines[i];
-    if (mode === "crisis" || mode === "quiet" || mode === "memory" || mode === "gentle") break;
-    if (role !== "user") continue;
-    if (changesTopic(content) || /手记|记住|记得|remember|notebook|my notes/i.test(content)) break;
-    if (asksPerspective(content)) continue;
-    sameSeat.unshift({ role, content });
-    break;
+export function isFollowUp(text: string) {
+  const prompt = text.toLowerCase().trim().replace(/[.?!。！？]+$/, "");
+  if (asksForSource(text) || asksPerspective(text) || asksForConcept(text)) return true;
+  if (/^(?:(?:能不能|可以)?(?:换个问法|换个角度|重新提问)[吗呢吧]?|(?:(?:can|could) (?:we|you) )?(?:reframe (?:it|this|that)|ask (?:it|this|that) differently))$/i.test(prompt)) return true;
+  if (/^[a-z]/.test(prompt)) return /^(?:(?:could you|can you|please) )?(?:another(?: one)?|give (?:me |us )?(?:an?|another|one more) example|(?:one more|another|an) example|why|how so|go on|tell me more|say more|explain(?: that)?|what do you mean|in (?:plain|simple) (?:english|words))(?:$|\s+(?:for that|is that|that|this|you|can|in|please|from|he|she|it|i|about that)\b)/i.test(prompt);
+  if (mentionedAuthors(text).length || /关于|比方说|换个话题|我想聊/.test(text)) return false;
+  if (/^(?:说得有点抽象|还是没懂|太抽象了?|再举|换个例子|换种说法|还有别的例子|再说具体点|换个场景)/.test(text)) return true;
+  const rest = text.replace(/[\s，,？！？!。?]/g, "")
+    .replace(/能不能|可不可以|怎么理解|什么意思|为什么|没听懂|不同的|说法|这个|这种|然后|还有|后来|刚才|可以|能否|具体|接着|继续|详细|一点|一个|比如|解释|展开|例子|举例|什么|怎么|换个|别的|另一种|日常|场景|人话|通俗|简单|还没懂|那|它|再|请|能|多|个|呢|吗|吧|说|讲|举/g, "");
+  return !rest;
+}
+
+
+// Treat a discussion as the user's account plus amendments. Lookups and
+// prompts about the previous answer never become the account themselves.
+export function sceneTurns<T extends ChatMessage>(messages: T[]): T[] {
+  let scene: T[] = [];
+  for (const line of messages) {
+    if (line.role !== "user") continue;
+    const text = line.content;
+    if (changesTopic(text)) {
+      scene = [];
+      if (!/[，,。.!！?？]\s*\S/.test(text)) continue;
+    }
+    if (scene.length && isCorrection(text)) scene.push(line);
+    else if (!isFollowUp(text) && !refersToFacts(text) && !(scene.length && detailQuestion(text) && text.length < 25)) scene = [line];
   }
-  return sameSeat;
+  return scene;
+}
+
+// Reserve room for the original account and newest change before trimming
+// recent chatter. Keep the original order and the signed assistant messages.
+export function boundedHistory<T extends ChatMessage>(lines: T[], limit = 30): T[] {
+  if (lines.length <= limit) return lines;
+  const scene = sceneTurns(lines);
+  const pins = new Set([scene[0], scene.at(-1)].filter(Boolean));
+  const tail = lines.filter(m => !pins.has(m)).slice(-(limit - pins.size));
+  const keep = new Set([...pins, ...tail]);
+  return lines.filter(m => keep.has(m));
+}
+
+export function tableHistory(lines: TableLine[], seat: GuestId, question: string): ChatMessage[] {
+  if (changesTopic(question)) return [];
+  let start = lines.length;
+  while (start > 0 && lines[start - 1].view === seat && lines[start - 1].mode !== "crisis") {
+    start--;
+    if (lines[start].role === "user" && changesTopic(lines[start].content)) break;
+  }
+  const same: ChatMessage[] = lines.slice(start).map(({ role, content, receipt }) => ({ role, content, receipt }));
+  if (!start || !asksPerspective(same[0]?.content ?? question)) return same;
+
+  // Cross seats only on an explicit hand-off. A new independent discussion
+  // on an intervening seat supersedes any earlier one.
+  let begin = start;
+  while (begin > 0) {
+    const { role, content, mode } = lines[begin - 1];
+    if (mode === "crisis" || mode === "quiet" || mode === "gentle") break;
+    if (mode === "memory") {
+      const request = lines[begin - 2]?.content ?? "";
+      if (!isCorrection(request) && !refersToFacts(request)) break;
+    }
+    if (role === "user" && /手记|记住|记得|remember|notebook|my notes/i.test(content)) break;
+    begin--;
+    if (role === "user" && changesTopic(content)) break;
+  }
+  const scene = sceneTurns(lines.slice(begin, start));
+  return [...scene.map(({role, content}) => ({role, content})), ...same];
 }

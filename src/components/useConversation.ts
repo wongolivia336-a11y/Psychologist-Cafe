@@ -2,7 +2,7 @@ import { useLanguage } from "./Language";
 import { useEffect, useRef, useState } from "react";
 import { guestById, type Guest, type GuestId } from "@/lib/guests";
 import type { ChatMessage, Source, StreamEvent, TurnInput } from "@/lib/ai/contract";
-import { tableHistory } from "@/lib/ai/perspective";
+import { boundedHistory, tableHistory } from "@/lib/ai/perspective";
 import { ask } from "@/lib/ai/client";
 
 type Mode = Extract<StreamEvent, { event: "done" }>["data"]["mode"];
@@ -44,8 +44,8 @@ export function useConversation(initialView: Guest) {
       // During a stream restore the pending question, never a partial answer.
       const pending = busy && lines.at(-1)?.role === "assistant" && !lines.at(-1)?.mode;
       const complete = pending ? lines.slice(0, -2) : lines;
-      const saved = complete.slice(-30).filter((line, i, items) =>
-        line.mode !== "crisis" && items[i + 1]?.mode !== "crisis");
+      const saved = boundedHistory(complete.filter((line, i, items) =>
+        line.mode !== "crisis" && items[i + 1]?.mode !== "crisis"));
       const input = pending && !spoken.current && !draft ? lines.at(-2)?.content : draft;
       if (!saved.length && !input && guest.id === first.id) sessionStorage.removeItem(key);
       else sessionStorage.setItem(key, JSON.stringify({ view: guest.id, lines: saved, draft: input }));
@@ -76,7 +76,7 @@ export function useConversation(initialView: Guest) {
     try {
       await ask({
         language: lang, personaId: guest.id, voice: !!call, showOpening: lines.length === 0, ...context,
-        messages: [...prior.slice(-30), user],
+        messages: [...boundedHistory(prior), user],
       }, request.signal, frame => {
         if (request.signal.aborted) return;
         switch (frame.event) {
