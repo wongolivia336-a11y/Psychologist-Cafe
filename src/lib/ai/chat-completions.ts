@@ -131,6 +131,8 @@ export async function composeChat(
       + text.split("\n")[0].slice(0, compact ? 125 : 400);
   }).join("\n");
 
+  const lesson = !soft && move === "teach" && !compare && reference[0]?.meta.license === "original-summary"
+    && /举例|例子|举个例|另一个|example|another one/i.test(question);
   const frame = compact ? [
     en ? "Talk to a friend. Use two plain English sentences. Their words are the only facts. Don't invent events."
       : "用两三句中文口语，直接回应对方最后的问题。只根据对方的原话，别替他编经历。假设和实际发生的事要分清。",
@@ -177,7 +179,17 @@ export async function composeChat(
   const reassess = interpersonal && engine === "llama.cpp" && turns.length > 0 && move === "observe"
     && !reference.length && !input.voice && !elaborate && !en && !isFollowUp(question) && question.length >= 12
     && !/你说|你刚|刚才你|你的|那句|你指|你认为|你觉得|同意|反驳|这句话|什么意思|举例|继续|为什么|改口/.test(question);
-  const messages = reassess ? [
+  const messages = lesson ? [
+    {role:"system", content:[
+      en ? "Help a reader understand the supplied concept. Follow the named author even if the current seat is different. Teach from the note in your own words. Do not attribute your examples to the reader."
+        : "你在回答读者的概念问题。以资料中的作者和概念为准，忠实转述札记。生活例子是虚构的，不要把它说成读者本人的经历。",
+      evidence,
+    ].join("\n")},
+    ...transcript,
+    {role:"user", content:current.content + "\n" + (en
+      ? "Explain " + reference[0].section + " based on note [1]. Summarize its central distinction in one sentence and cite it as [1]. Illustrate it with a fresh hypothetical scene. Explain how it fits. Three sentences."
+      : "请依据札记[1]解释「" + reference[0].section + "」。先用自己的话说清其中的关键区别，句末标[1]。再举一个与上文不同的假想生活场景，说清它和概念的关系。只写三句。")},
+  ] : reassess ? [
     {role:"system",content:"你是读者的哲学对谈者。" + lens(speaker, false) + "把意图留作未知量。对方明确说过的理由和更正优先。"},
     ...speakerRecord(transcript.filter(m => m.role === "user"), current.content, false,
       focus + "想象动机不同的人都可能这样做。仅靠行为无法确定动机，你会如何回应对方的困惑？直接用第二人称回答最后一问，80字以内。"),
