@@ -76,18 +76,50 @@ export function hasSupposition(text: string) {
   return /假如|假设|假使|设想|如果|(?<!主|重|需)要是|倘若|万一|打个比方|(?:^|\b)(?:what if|if |imagine |suppos(?:e|ing) |hypothetically\b)/i.test(text);
 }
 
+// A bare correction can supersede one quantity even without repeating its
+// subject. Only accept an explicit correction + a single standalone value in
+// the first clause. A different unit or competing antecedents stay unresolved.
+// Never rewrite saved messages, quotes used for recall, or signed model replies.
+const numeral = /(?:[0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百千万亿半]+)/u.source;
+const quantity = new RegExp("^" + numeral + /\s*([\p{Script=Han}]{1,4}|[a-z]{1,14})(?=$|[。！!；;\n]|\.(?:\s|$))/u.source, "iu");
+
+function applyRevision(prior: ChatMessage[], text: string, en: boolean) {
+  const value = text.trim().replace(/^(?:(?:更正(?:一下)?|纠正一下|我说错了|说错了|不对)[，,:：\s]*(?:应(?:该)?是|是)?|(?:correction|i meant|actually)\b[:,\s]*(?:it (?:was|is) )?)/i, "");
+  if (value === text.trim()) return;
+  const match = quantity.exec(value);
+  if (!match) return;
+  const unit = match[1];
+  const pattern = new RegExp(numeral + "\\s*" + unit + (/[a-z]/i.test(unit) ? "\\b" : ""), "giu");
+  const candidates = sceneTurns(prior).flatMap(line =>
+    [...line.content.matchAll(pattern)].map(hit => ({line, hit})));
+  if (candidates.length !== 1) return;
+  const {line, hit} = candidates[0];
+  if (hasSupposition(line.content) || /[「“"]/.test(line.content) || hit[0] === match[0]) return;
+  const rest = line.content.slice(hit.index + hit[0].length);
+  if (/^[0-9零〇一二两三四五六七八九十百千万亿半]/.test(rest)) return;
+  line.content = line.content.slice(0, hit.index) + (en ? "[value corrected below]" : "〔数值见更正〕") + rest;
+}
+
 // Flash has room for the original testimony. Keep each user turn once, in
 // order, with no splice through a negation. An authenticated reply may be
 // needed for an objection, but must never be quoted as part of that account.
 export function flashRecord(prior: ChatMessage[], current: string, en: boolean, direction: string) {
   const fresh = freshDetail(current);
-  const record = prior.flatMap(m => {
-    if (m.role === "assistant") return fresh ? [] : [m];
-    const content = sharedAccount(m.content);
-    return content ? [{ ...m, content }] : [];
-  });
+  const projected: ChatMessage[] = [];
+  for (const line of prior) {
+    if (line.role === "assistant") {
+      if (!fresh) projected.push(line);
+      continue;
+    }
+    const content = sharedAccount(line.content);
+    if (!content) continue;
+    if (isCorrection(content)) applyRevision(projected, content, en);
+    projected.push({role:"user",content});
+  }
+  if (isCorrection(current)) applyRevision(projected, current, en);
+
   const messages: ChatMessage[] = [];
-  for (const m of record) {
+  for (const m of projected) {
     if (m.role === "assistant") {
       if (messages.at(-1)?.role === "user") messages.push(m);
       continue;

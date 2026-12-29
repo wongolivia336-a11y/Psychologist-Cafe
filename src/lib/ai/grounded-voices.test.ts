@@ -124,3 +124,31 @@ it("tests a concept against the speaker's account without importing an earlier i
   expect(sent.at(-1)?.content).toContain("解释的限度");
   expect(JSON.stringify(sent)).not.toContain(guess);
 });
+
+describe("bare quantity revisions are applied only to the model's copy", () => {
+  it.each([
+    ["列车晚了十二分钟，我没赶上排练。", "更正一下，是二十五分钟。这会改变你的理解吗？", "十二分钟", "二十五分钟"],
+    ["I paid 18 euros for the repair.", "Correction: 25 euros. Would this change your answer?", "18 euros", "25 euros"],
+    ["我走了三公里，同行的人没来。", "更正，是八公里。", "三公里", "八公里"],
+  ])("supersedes an unambiguous value · %s", (text,update,old,now) => {
+    const prior = [user(text),user(update)];
+    for (const turns of [
+      flashRecord(prior.slice(0,1), update, false, ""),
+      flashRecord(prior, "那你怎么看？", false, ""),
+    ]) {
+      expect(JSON.stringify(turns)).not.toContain(old);
+      expect(JSON.stringify(turns)).toContain(now);
+    }
+    expect(flashRecord(prior, "你呢？",false,"")[0].content).not.toMatch(/改变你的理解|change your answer/);
+    expect(prior).toEqual([user(text),user(update)]);
+  });
+  it.each([
+    ["我走了三公里，他走了七公里。", "更正，是六公里。"],
+    ["我花了四小时。", "更正，是六公里。"],
+    ["如果我再走三公里会怎么样？", "更正，是六公里。"],
+    ["我走了三公里。", "其实我又走了六公里。"],
+    ["他说“前面三公里”。", "更正，是六公里。"],
+  ])("leaves mixed, quoted and ambiguous accounts alone · %s", (text,update) => {
+    expect(flashRecord([user(text)],update,false,"")[0].content).toContain(text);
+  });
+});

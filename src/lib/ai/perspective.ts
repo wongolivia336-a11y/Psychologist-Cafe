@@ -67,6 +67,7 @@ function asksPreviousSpeaker(sentence: string) {
   if (asksForSource(sentence)) return true;
   const q = sentence.replace(/^(?:这样说来|这么说|那(?:么)?|所以|现在|这下)[，, ]*/, "");
   if (/^(?:请|试着)?(?:反驳你自己|只(?:说|复述)我(?:实际|刚才))/.test(q)) return true;
+  if (/^(?:这|那|这样|这件事|这点|这会儿)(?:会|能|是否|会不会|能不能)?(?:改变|影响|推翻|动摇)你(?:刚才|原来|最初)?的(?:判断|理解|观点|解释|回答|看法|结论)[呢吗么？?。]*$/.test(q)) return true;
   if (/^你/.test(q) && /[?？吗呢么]$/.test(q)) {
     const judgment = /^你(?:刚才|之前|方才|原来|刚刚)?的?(?:那个)?(?:判断|说法|推论|理解|结论|想法|回答|看法|解释|观点|论点)/;
     return judgment.test(q) || /^你.{0,8}(?:改口|改判|收回|修正|改变看法|还这么想|还这么说|还认为|还会这么|刚才说的)/.test(q);
