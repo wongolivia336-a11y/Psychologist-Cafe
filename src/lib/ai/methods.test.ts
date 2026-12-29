@@ -35,7 +35,9 @@ it.each([
     const moves = PERSONAS.map(p => conversationalMove(p, en, move));
     expect(new Set(moves).size).toBe(5);
     const system = buildSystem(guest, [], false, { ...input, language: en ? "en" : "zh" });
-    expect(system).toContain(conversationalMove(guest, en, move));
+    const effective = move === "observe" ? "develop" : move;
+    expect(system).toContain(conversationalMove(guest, en, effective));
+    if (effective === "develop") expect(system).not.toContain(conversationalMove(guest, en, "observe"));
     expect(system).not.toMatch(/https?:\/\//);
   }
 });

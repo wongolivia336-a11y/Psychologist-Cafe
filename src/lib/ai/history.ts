@@ -35,7 +35,7 @@ export function verifiedReadings(guest: Guest, message?: ChatMessage): Evidence 
 export function history(guest: Guest, input: TurnInput) {
   // A correction invalidates the model's assumptions. Keep the speaker's
   // account, not generated interpretations that the next turn may echo.
-  const { correction } = turnStyle(guest, input);
+  const { correction, challenge } = turnStyle(guest, input);
   const active = activeMessages(input.messages);
   const revised = active.reduce((last, m, i) =>
     i > 0 && m.role === "user" && isCorrection(m.content) ? i : last, -1);
@@ -47,7 +47,11 @@ export function history(guest: Guest, input: TurnInput) {
   const callback = /先前|之前|刚才|最初|当初|说回|开头|前面|上回|记得|earlier|at first|first (?:message|question)|remember|back to/i.test(question);
   const prior = active.slice(0,-1);
   const related = callback ? relatedTurns(guest.id, prior, question) : [];
-  const turns = recentTurns(conversation, message =>
+  // A retracted claim can be the *object* of an explicit critique. Recover
+  // only that seat's signed opening answer for this request, never for recall.
+  const critique = challenge && /第一|起初|开头|最初|\b(?:initial|original|first)\b/i.test(question);
+  const opening = critique ? prior.find(m => verifiedReadings(guest, m)?.lookupOnly === false) : undefined;
+  const turns = recentTurns(conversation, message => critique ? message === opening :
     !correction && active.indexOf(message) > revised && verifiedReadings(guest, message)?.lookupOnly === false,
     related.length ? related : sceneTurns(prior));
   return [

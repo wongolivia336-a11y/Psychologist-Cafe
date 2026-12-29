@@ -1,5 +1,5 @@
 import type { ChatMessage } from "./contract";
-import { sceneTurns, sharedAccount } from "./perspective";
+import { isFollowUp, sceneTurns, sharedAccount } from "./perspective";
 import { asksForSource, refersToFacts, isCorrection } from "./intent";
 
 // Keep both ends of a long message. A user may put the request before the story.
@@ -53,10 +53,57 @@ export function speakerRecord(prior: ChatMessage[], current: string, en: boolean
     ...account.filter(m => pinned.has(m)).map(m => ({...m, content: excerpt(m.content, 140)})),
     ...prior.slice(boundary),
   ].map((m, i) => {
-    const label = isCorrection(m.content) ? (en ? "Speaker’s updated facts" : "对方确认的最新事实")
+    const label = isCorrection(m.content) ? (en ? "Speaker’s correction" : "对方更正")
       : i === 0 ? (en ? "Initial message" : "起初的话") : (en ? "Update" : "后来补充");
     return label + " · " + m.content;
   });
   record.push((en ? "Current message" : "本轮唯一待答") + " · " + current);
   return [...retained, {role: "user" as const, content:record.join("\n") + suffix}];
+}
+
+// A new piece of first-person testimony can be read on its own. A short
+// reply, dispute, or request to elaborate still needs the other side.
+function freshDetail(text: string) {
+  if (/[?？]|你|上句|刚才|之前|同意|接着|照你|\b(?:you|your|agree|earlier|previous)\b/i.test(text)
+      || isFollowUp(text)) return false;
+  return /^(?:补充|补一句|还有个细节|后来|其实|原来|当时|那时|刚刚|one more thing\b|it turns out\b)/i.test(text)
+    || /^(?:我|他|她|它).{8,}[。！]$|^(?:i|we|my|he|she|they)\b.{12,}[.!]$/i.test(text);
+}
+
+// Classify the framing, not the truth of an entire message. The speaker may
+// switch from a real event to a counterfactual within the same sentence.
+export function hasSupposition(text: string) {
+  return /假如|假设|假使|设想|如果|要是|倘若|万一|打个比方|(?:^|\b)(?:what if|if |imagine |suppos(?:e|ing) |hypothetically\b)/i.test(text);
+}
+
+// Flash has room for the original testimony. Keep each user turn once, in
+// order, with no splice through a negation. An authenticated reply may be
+// needed for an objection, but must never be quoted as part of that account.
+export function flashRecord(prior: ChatMessage[], current: string, en: boolean, direction: string) {
+  const fresh = freshDetail(current);
+  const record = prior.flatMap(m => {
+    if (m.role === "assistant") return fresh ? [] : [m];
+    const content = sharedAccount(m.content);
+    return content ? [{ ...m, content }] : [];
+  });
+  const messages: ChatMessage[] = [];
+  for (const m of record) {
+    if (m.role === "assistant") {
+      if (messages.at(-1)?.role === "user") messages.push(m);
+      continue;
+    }
+    const label = hasSupposition(m.content) ? (en ? "Contains a hypothetical" : "原话含假设")
+      : isCorrection(m.content) ? (en ? "Correction" : "更正原话")
+      : (en ? "Earlier message" : "先前原话");
+    const line = label + " · " + m.content;
+    const last = messages.at(-1);
+    if (last?.role === "user") last.content += "\n" + line;
+    else messages.push({role:"user", content:line});
+  }
+  const request = (messages.length ? (en ? "Current message · " : "本轮唯一待答 · ") : "")
+    + current + (direction ? "\n[" + direction + "]" : "");
+  const last = messages.at(-1);
+  if (last?.role === "user") last.content += "\n" + request;
+  else messages.push({role:"user", content:request});
+  return messages;
 }

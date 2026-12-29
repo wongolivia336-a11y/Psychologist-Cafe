@@ -1,5 +1,5 @@
 import { deepSeekModel, deepSeekUsage, maxOutput, type DeepSeekMeter } from "./deepseek";
-import { compactHistory, excerpt, speakerRecord } from "./grounding";
+import { compactHistory, excerpt, flashRecord, hasSupposition, speakerRecord } from "./grounding";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { llamaPort, publicFlash } from "./provider";
 import { embedded } from "./embedded";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { localRequest } from "../local-worker";
 import type { Persona } from "../personas";
 import type { Retrieved } from "../rag/types";
-import { dialogueFrame, turnStyle } from "../prompt";
+import { dialogueFrame, readingMethod, turnStyle } from "../prompt";
 import { conversationalMove, lens } from "./style";
 import { history, verifiedReadings } from "./history";
 import { asksPerspective, handoffIndex, isFollowUp } from "./perspective";
@@ -192,33 +192,32 @@ export async function composeChat(
       : "用两三句中文口语，直接回应对方最后的问题。只根据对方的原话，别替他编经历。假设和实际发生的事要分清。",
     en ? "Offer your own reading without roleplay." : "你和朋友谈哲学。说自己的理解，别表演角色。",
     soft && (en ? "Be gentle. Give no medical or dietary advice." : "语气温和，不提供医疗和饮食建议。"),
-  ].filter(Boolean).join("\n") : dialogueFrame(persona, input, reference, soft);
+  ].filter(Boolean).join("\n") : dialogueFrame(persona, input, reference, soft, engine !== "deepseek");
   const system = [
     frame,
-    !task && (en
+    compact && !task && (en
       ? "Preserve who did what to whom, when, negations and quantities. Your earlier reading is fallible. Carry the latest update into your next thought. Never invent your own previous words."
       : "按原话分清谁对谁做了什么、时间、数字、假设和否定。让最近补充的细节实际改变你的推理。你以前的猜测不算事实，别虚构先前说过的话。遇到丧失，认真听，不代人说话。"),
     inherited && (en
       ? "The earlier story and amendments are the speaker's account at another seat. Accept the updated facts silently. Only assistant messages here can be your past words. Never take ownership of another interpretation."
-      : "前情是来访者在别席讲过的经历。按更新后的事实理解，无需表态改口。只有本席助手的发言才是你说过的话。不要认领别人的判断。"),
+      : "前情是来访者在别席的原话，可能有假设。以最新更正为准，无需表态改口。只有本席助手的发言才是你说过的话。不要认领别人的判断。"),
     handoff && (en
       ? "This is your first turn. Read the original dilemma independently. Start with a concrete detail and make one new inference. Do not introduce yourself."
       : "你第一次开口。直接从一个确实说过的细节切入，独立回应起初的困惑。省去自我介绍、复述、道歉和改口。"),
-    correction && (en ? "Accept the latest correction. Show what it changes in your understanding."
+    compact && correction && (en ? "Accept the latest correction. Show what it changes in your understanding."
       : "以刚补充的事实为准。说明这改变了你的哪个判断。"),
-    reference.length && (en ? "Only mark ideas you use with the corresponding number, e.g. [1]."
-      : "借用资料时在相应句末标注序号，如[1]。"),
+    reference.length && (en ? "Readings follow. Cite only ideas you use, e.g. [1]. These are not the speaker’s account."
+      : "以下是阅读材料，其中的举例与来访者无关。借用观点时在相应句末标注序号，如[1]。"),
     evidence,
   ].filter(Boolean).join("\n");
   const turns = history(persona, input);
   const current = turns.pop()!;
-  const develop = move === "observe" && turns.length > 0 && !handoff;
   const transcript = compact ? compactHistory(turns) : turns;
-  const focus = !task && !soft && !compare && conversationalMove(speaker, en, correction ? "object" : develop ? "develop" : move);
+  const focus = !task && !soft && !compare && conversationalMove(speaker, en, correction ? "object" : move);
   const interpersonal = !task && !soft && !compare && (move === "observe" || move === "object")
     && input.messages.some(m => m.role === "user" && /[他她]|家人|亲人|家里|朋友|同事|伴侣|同学|父母|亲戚|领导|室友|邻居|双方|对方|别人|\b(?:he|she|they|partner|friend|manager|coworker|colleague|family|parents)\b/i.test(m.content));
   const style = [
-    (compact || develop) && focus,
+    compact && focus,
     move === "reframe" && (en ? "Reply with the reformulated question itself." : "只写重新提出的问题，用问句收尾。"),
     handoff && (en ? "Answer the first question from this perspective." : "请直接用自己的视角回应前面那件事。"),
     turns.length && !handoff && (en ? "Answer the latest turn. Earlier interpretations can be wrong." : "优先回答对方这一轮的具体请求。前面的解读可以推翻。"),
@@ -226,9 +225,23 @@ export async function composeChat(
     !input.voice && engine === "deepseek" && (compare || elaborate || task) && (en
       ? "Answer the question first, then one concrete example. Finish in under 125 words. Paraphrase rather than placing a translation in quotation marks."
       : "先说清关键区别或结论，再用一个具体例子检验。控制在180字以内，完整收束。外语原著用自己的话转述，译意不加引号冒充原话。"),
-    !input.voice && !task && !compare && !elaborate && move !== "reframe" && (en
+    engine !== "deepseek" && !input.voice && !task && !compare && !elaborate && move !== "reframe" && (en
       ? "Offer one thought in under 50 words. Follow the speaker's reason when given. Let uncertainty show in your phrasing. Skip procedural commentary."
       : "从当事人讲过的细节说出自己的看法。说到猜想时语气自然留一点余地。直接接话，省略分析步骤、免责声明和例行反问。80字以内。"),
+    engine === "deepseek" && !task && !soft && !compare && [
+      !input.voice && !elaborate && move !== "reframe" && (en
+        ? "One thought, under 60 words. No name or jargon."
+        : "用日常话直接聊，讲透一个想法，约百字。不报姓名、不堆术语。"),
+      turns.filter(t => t.role === "user").length > 1 && (en
+        ? "Use the latest relevant detail to test the idea. What difference does it make?"
+        : "让最近补充的一个具体细节参与推理，说清它怎样影响判断。"),
+      readingMethod(persona, input, soft),
+      en ? "Before answering, remove any invented scene, private feeling or motive. Quote exactly."
+        : "核对后再开口。原话没有的动作、场景和心理一律不添，引用对方必须逐字准确。",
+      hasSupposition(question) && (en
+        ? "Keep the imagined part conditional throughout. No claim that it happened."
+        : "这句话含有假设。回答也保留条件语气，绝不能当作发生过的事。"),
+    ].filter(Boolean).join(" "),
     reference.length && (en ? "Mark borrowed ideas with [1], [2] etc." : "使用材料请在句末标序号。"),
   ].filter(Boolean).join(" ");
   // A small model tends to treat its own guesses about another person as
@@ -253,7 +266,9 @@ export async function composeChat(
       focus + "依照原话直接回答最后一问。猜想用假设语气，80字以内。"),
   ] : [
     {role:"system", content:system},
-    ...speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
+    ...engine === "deepseek"
+      ? flashRecord(transcript, current.content, en, style)
+      : speakerRecord(transcript, compact ? excerpt(current.content, 600) : current.content, en, style),
   ];
   const output = engine === "embedded" ? smallModel(messages, signal, "", !task && !compare && !elaborate)
     : completion(await openStream(engine, messages, signal, meter, personalKey), signal, engine === "deepseek" ? meter : undefined);
