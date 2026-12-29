@@ -87,7 +87,7 @@ export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retri
     challenge && "If no prior reply is in view, do not reconstruct it. Otherwise test one of your own actual claims against the strongest alternative reading. State what would make the claim fail. A new wording of the same idea is not an objection.",
     elaborate && !input.voice && "Develop the argument. Give a concrete example or an objection.",
     soft && "Respond gently without advice about food or weight.",
-    revision && "Take the correction at face value and respond to the person directly. Keep it conversational.",
+    revision && "Accept the correction. Discuss the event itself. Never reconstruct a missing prior reply.",
     /^(correction|i meant)\b/i.test(question.trim()) && "Acknowledge only the corrected detail. No alternative dates.",
     sources.length
       ? "Use a reading only if it advances this conversation. Distinguish your interpretation from what the text supports. Paraphrase. Only the supplied works and locations can be attributed."
@@ -104,7 +104,7 @@ export function dialogueFrame(persona: Persona, input: TurnInput, sources: Retri
     challenge && "只针对当前能看到的本席发言，找出被质疑的那个推断，用同一事实为相反的解释辩护，明确哪一步因此不成立。若看不到原答，不许编出自己说过什么。",
     elaborate && !input.voice && "展开论证，给一个具体例子或反例。",
     soft && SOFT_NOTE,
-    revision && "让更正改变你的判断，没被更正的部分保留。不要复述已推翻的猜想。",
+    revision && "以更正后的说法为准，没被更正的部分保留。看不到本席先前的回答就只谈事情本身，别追述自己的旧观点。",
     sources.length
       ? "资料合适才用。区分你对眼前事情的解读和文本的主张。用自己的话说，书名和位置只取自所给作品。札记和导读都是编辑解读。"
       : "从这个人的思路和一般知识出发自由交谈，说自己的理解。不要归到某本著作、某人原话或标注引文。",

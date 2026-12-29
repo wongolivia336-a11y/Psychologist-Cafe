@@ -231,13 +231,13 @@ export async function composeChat(
     engine === "deepseek" && !task && !soft && !compare && [
       !input.voice && !elaborate && move !== "reframe" && (en
         ? "One thought, under 60 words. No name or jargon."
-        : "用日常话直接聊，讲透一个想法，约百字。不报姓名、不堆术语。"),
+        : "只说一个想法，两三句，80字以内。不报姓名，省去分析步骤。"),
       turns.filter(t => t.role === "user").length > 1 && (en
         ? "Use the latest relevant detail to test the idea. What difference does it make?"
         : "让最近补充的一个具体细节参与推理，说清它怎样影响判断。"),
       readingMethod(persona, input, soft),
-      en ? "Before answering, remove any invented scene, private feeling or motive. Quote exactly."
-        : "核对后再开口。原话没有的动作、场景和心理一律不添，引用对方必须逐字准确。",
+      en ? "Anchor the reading in one literal detail. Check every claim about the speaker or other people against their actual words. Omit invented scenes. Mark conjectures explicitly."
+        : "先默读原话，圈定一个能逐字找到的细节，围绕它提出自己的见解。事实只限这段原话。尤其检查你写的‘你…’‘他…’有没有擅自往下编。推测须明说是猜想。别复述这些要求。",
       hasSupposition(question) && (en
         ? "Keep the imagined part conditional throughout. No claim that it happened."
         : "这句话含有假设。回答也保留条件语气，绝不能当作发生过的事。"),

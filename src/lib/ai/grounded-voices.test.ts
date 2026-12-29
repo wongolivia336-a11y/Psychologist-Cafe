@@ -3,7 +3,7 @@ import { getPersona } from "../personas";
 import { dialogueFrame } from "../prompt";
 import { requestSchema, type ChatMessage } from "./contract";
 import { composeChat } from "./chat-completions";
-import { flashRecord } from "./grounding";
+import { flashRecord, hasSupposition } from "./grounding";
 import { history, signReply } from "./history";
 import { tableHistory } from "./perspective";
 import { conversationalMove, independentReading } from "./style";
@@ -88,4 +88,9 @@ it.each([
     expect(flashRecord([user(question)],"继续",language === "en","")[0].content)
       .toContain(language === "en" ? "Contains a hypothetical" : "原话含假设");
   }
+});
+
+it("does not reclassify a stated reason as a hypothetical", () => {
+  expect(hasSupposition("主要是上班远。")).toBe(false);
+  expect(hasSupposition("要是改乘轮渡呢？")).toBe(true);
 });

@@ -73,7 +73,7 @@ function freshDetail(text: string) {
 // Classify the framing, not the truth of an entire message. The speaker may
 // switch from a real event to a counterfactual within the same sentence.
 export function hasSupposition(text: string) {
-  return /假如|假设|假使|设想|如果|要是|倘若|万一|打个比方|(?:^|\b)(?:what if|if |imagine |suppos(?:e|ing) |hypothetically\b)/i.test(text);
+  return /假如|假设|假使|设想|如果|(?<!主|重|需)要是|倘若|万一|打个比方|(?:^|\b)(?:what if|if |imagine |suppos(?:e|ing) |hypothetically\b)/i.test(text);
 }
 
 // Flash has room for the original testimony. Keep each user turn once, in
