@@ -235,12 +235,14 @@ export async function composeChat(
       turns.filter(t => t.role === "user").length > 1 && (en
         ? "Use the latest relevant detail to test the idea. What difference does it make?"
         : "让最近补充的一个具体细节参与推理，说清它怎样影响判断。"),
-      readingMethod(persona, input, soft),
-      en ? "Anchor the reading in one literal detail. Check every claim about the speaker or other people against their actual words. Omit invented scenes. Mark conjectures explicitly."
-        : "先默读原话，圈定一个能逐字找到的细节，围绕它提出自己的见解。事实只限这段原话。尤其检查你写的‘你…’‘他…’有没有擅自往下编。推测须明说是猜想。别复述这些要求。",
+      // Evidence about a hypothetical premise cannot establish a personal event.
+      // Give priority to conditional reasoning over the ordinary observational task.
+      !(move === "observe" && hasSupposition(question)) && readingMethod(persona, input, soft),
+      en ? "Anchor the reading in one literal detail. Check every claim about the speaker or other people against their actual words. Keep agency and frequency exact, leave unknowns open and use no forced-choice questions."
+        : "先默读原话，圈定一个能逐字找到的细节，围绕它提出自己的见解。事实只限这段原话。逐一核对人、动作、次数及归属，谁做的若没说就留空。猜想只解释已有事实，不新增事件。不要给出二选一逼问。",
       hasSupposition(question) && (en
         ? "Keep the imagined part conditional throughout. No claim that it happened."
-        : "这句话含有假设。回答也保留条件语气，绝不能当作发生过的事。"),
+        : "从假设成立会怎样直接回答，保留条件语气。假设不证明本人经历过它，不能从中摘出半句当作事实。"),
     ].filter(Boolean).join(" "),
     reference.length && (en ? "Mark borrowed ideas with [1], [2] etc." : "使用材料请在句末标序号。"),
   ].filter(Boolean).join(" ");

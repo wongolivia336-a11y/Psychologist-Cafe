@@ -100,8 +100,11 @@ export function flashRecord(prior: ChatMessage[], current: string, en: boolean, 
     if (last?.role === "user") last.content += "\n" + line;
     else messages.push({role:"user", content:line});
   }
-  const request = (messages.length ? (en ? "Current message · " : "本轮唯一待答 · ") : "")
-    + current + (direction ? "\n[" + direction + "]" : "");
+  const label = messages.length ? (en ? "Current message · " : "本轮唯一待答 · ") : "";
+  const frame = hasSupposition(current)
+    ? (en ? "A conditional premise is not a report of an event.\n" : "条件推演，假设部分未被报告为实际经历。\n")
+    : "";
+  const request = label + frame + current + (direction ? "\n[" + direction + "]" : "");
   const last = messages.at(-1);
   if (last?.role === "user") last.content += "\n" + request;
   else messages.push({role:"user", content:request});

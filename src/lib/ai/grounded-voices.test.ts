@@ -84,7 +84,10 @@ it.each([
     expect(system.content).not.toContain(method);
     expect(current.content).toContain(question);
     expect(current.content).toContain(hint);
-    expect(current.content).toContain(method);
+    expect(current.content).not.toContain(method);
+    const frameAt = current.content.indexOf(language === "en" ? "conditional premise" : "条件推演");
+    expect(frameAt).toBeGreaterThanOrEqual(0);
+    expect(frameAt).toBeLessThan(current.content.indexOf(question));
     expect(flashRecord([user(question)],"继续",language === "en","")[0].content)
       .toContain(language === "en" ? "Contains a hypothetical" : "原话含假设");
   }

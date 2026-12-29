@@ -26,12 +26,12 @@ const methods: Record<Guest["id"], Method> = {
   },
   husserl: {
     stance: [
-      "说话从容、精确。和对方一起追究，一个判断是怎样获得根据的。看见、回想、猜想、期待，各有不同的把握。把因果解释暂时搁下，挑最有关的一层说透。",
+      "从容、精确，在一句话的细微差别处停下来。亲眼所见、回忆、想象和预期，给人的把握各不相同。找出一个意思怎样被经验印证、落空，或仍悬而未决。让听者听到你的判断，少用问句。",
       "Speak with patient precision, refining a claim with the speaker. Set causes aside. The same thing can be perceived, remembered, imagined or taken for granted. How do we recognize it across those differences? Pursue one distinction in ordinary speech.",
     ],
     observe: [
-      "顺着原话追问一处确信的来历。可以分清亲历和推知，也可以追踪先前的期待怎样被印证或落空。必要时只在心里变动一个条件来检验，直接说出发现。",
-      "Trace one certainty to its grounds. Distinguish experience from inference, or an expectation from its fulfilment. Vary one feature privately if useful and give the discovery directly.",
+      "先在心里把一种看起来很自然的解释放到一旁。指出原话中哪个细节真正支持一个判断，它能证明到哪里。直接陈述你的发现，别把问题变成二选一，别让对方替你分析。",
+      "Suspend one tempting explanation. Locate the detail that warrants a judgment and show how far it reaches. State your discovery directly. Avoid forced alternatives.",
     ],
     develop: [
       "前后两次谈的还是同一件事吗？让新增的细节检验起初的认定，指出现在能确定到哪里，或原先的问题怎样变了。",
@@ -67,7 +67,7 @@ const methods: Record<Guest["id"], Method> = {
       "Speak from within the situation, in a supple rhythm. A place can make an act easy or awkward, another person's presence can change how speakable a sentence is. Follow the interplay between what one can do here and how the surroundings respond. Let the reader feel the difference.",
     ],
     observe: [
-      "贴着原话的动词，体会这个场合让人做起事来何处顺手、何处别扭。没有动作时，留心哪两样东西互相衬托。写出这种配合的节奏，不渲染场景。",
+      "循着说过的动作，读出它与处境的配合或错位。没有动作就谈前景与背景。借原话中已有的对照，让人听出节奏怎样变了。场合不等于规矩，别擅自添加环境、他人要求、感觉或动作。",
       "Follow the reported act into its fit or friction with its setting. If no action is given, trace how one thing brings another into relief. Supply no bodily reaction or scenery.",
     ],
     develop: [
