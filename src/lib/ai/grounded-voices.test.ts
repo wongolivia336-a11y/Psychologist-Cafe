@@ -5,6 +5,7 @@ import { requestSchema, type ChatMessage } from "./contract";
 import { composeChat } from "./chat-completions";
 import { flashRecord, hasSupposition } from "./grounding";
 import { history, signReply } from "./history";
+import { prepareReadings } from "./reading";
 import { tableHistory } from "./perspective";
 import { conversationalMove, independentReading } from "./style";
 
@@ -96,4 +97,30 @@ it.each([
 it("does not reclassify a stated reason as a hypothetical", () => {
   expect(hasSupposition("主要是上班远。")).toBe(false);
   expect(hasSupposition("要是改乘轮渡呢？")).toBe(true);
+});
+
+it("tests a concept against the speaker's account without importing an earlier illustration", async () => {
+  vi.stubEnv("CAFE_BACKEND", "deepseek");
+  vi.stubEnv("DEEPSEEK_API_KEY", "unit-test");
+  vi.stubEnv("CAFE_ENCODER", "off");
+  const guest = getPersona("merleau-ponty")!;
+  const story = user("装修之后，我照旧走到窗边去找书。");
+  const guess = "可能当时你碰倒了花瓶。";
+  const current = user("还是刚才那件事。用《知觉现象学》里的习惯能解释到哪一步？");
+  const body = requestSchema.parse({personaId:guest.id,language:"zh",messages:[
+    story,{role:"assistant",content:guess,receipt:signReply(guest,guess)},current,
+  ]});
+  const signal = new AbortController().signal;
+  const plan = await prepareReadings(guest, body, signal, true);
+  expect(plan.local.length).toBeGreaterThan(0);
+  expect(history(guest,body).some(m=>m.content===guess)).toBe(true);
+  let sent:ChatMessage[]=[];
+  vi.stubGlobal("fetch", vi.fn(async (_: string, options: RequestInit) => {
+    sent=JSON.parse(String(options.body)).messages;
+    return new Response('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+  }));
+  await composeChat("deepseek",guest,body,plan.local,false,signal,vi.fn());
+  expect(sent.at(-1)?.content).toContain(story.content);
+  expect(sent.at(-1)?.content).toContain("解释的限度");
+  expect(JSON.stringify(sent)).not.toContain(guess);
 });

@@ -170,7 +170,7 @@ export async function composeChat(
   persona: Persona, input: TurnInput, sources: Retrieved[], soft: boolean,
   signal: AbortSignal, onText: (text: string) => void, meter?: DeepSeekMeter, personalKey?: string,
 ) {
-  const { speaker, compare, elaborate, task, move, correction, question } = turnStyle(persona, input);
+  const { speaker, compare, elaborate, task, move, correction, question, challenge, concept } = turnStyle(persona, input);
   const en = input.language === "en";
   const compact = engine === "embedded";
   const boundary = handoffIndex(input.messages);
@@ -212,7 +212,16 @@ export async function composeChat(
   ].filter(Boolean).join("\n");
   const turns = history(persona, input);
   const current = turns.pop()!;
-  const transcript = compact ? compactHistory(turns) : turns;
+  // Applying a reading to someone's story asks about the fit of a concept,
+  // not for an invented illustration. A challenge to our own words still
+  // needs the signed answer being challenged.
+  const applyReading = engine === "deepseek" && !task && !soft && !compare && !challenge
+    && !lesson && reference.length > 0 && turns.some(m => m.role === "user")
+    && (concept || asksPerspective(question) || /这件事|我的事|这个例子|my (?:case|story)|this situation/i.test(question))
+    && (concept || /解释|说明|怎么理解|适用|概念|怎么用|套用|能用|\b(?:explain|apply|account for|fit)\b/i.test(question))
+    && !/你.{0,5}(?:刚才|上次|说的)|你(?:说过|提到)|you (?:said|mentioned|called)/i.test(question);
+  const transcript = compact ? compactHistory(turns)
+    : applyReading ? turns.filter(m => m.role === "user") : turns;
   const focus = !task && !soft && !compare && conversationalMove(speaker, en, correction ? "object" : move);
   const interpersonal = !task && !soft && !compare && (move === "observe" || move === "object")
     && input.messages.some(m => m.role === "user" && /[他她]|家人|亲人|家里|朋友|同事|伴侣|同学|父母|亲戚|领导|室友|邻居|双方|对方|别人|\b(?:he|she|they|partner|friend|manager|coworker|colleague|family|parents)\b/i.test(m.content));
@@ -237,7 +246,10 @@ export async function composeChat(
         : "让最近补充的一个具体细节参与推理，说清它怎样影响判断。"),
       // Evidence about a hypothetical premise cannot establish a personal event.
       // Give priority to conditional reasoning over the ordinary observational task.
-      !(move === "observe" && hasSupposition(question)) && readingMethod(persona, input, soft),
+      applyReading ? (en
+        ? "Explain the concept, then test it against a reported detail. Where a necessary condition is missing, name the limit. Do not illustrate it with a scene or bodily sensation attributed to the person."
+        : "用自己的话讲清概念，拿原话里一个已知细节检验它。概念需要而当事人没说过的条件，就是解释的限度。宁可说这里用不上，也别把比喻、身体反应或例子写到对方身上。")
+        : !(move === "observe" && hasSupposition(question)) && readingMethod(persona, input, soft),
       en ? "Anchor the reading in one literal detail. Check every claim about the speaker or other people against their actual words. Keep agency and frequency exact, leave unknowns open and use no forced-choice questions."
         : "先默读原话，圈定一个能逐字找到的细节，围绕它提出自己的见解。事实只限这段原话。逐一核对人、动作、次数及归属，谁做的若没说就留空。猜想只解释已有事实，不新增事件。不要给出二选一逼问。",
       hasSupposition(question) && (en
